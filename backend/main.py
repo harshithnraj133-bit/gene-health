@@ -2,8 +2,15 @@
 
 import os
 from contextlib import asynccontextmanager
+from pathlib import Path
+from dotenv import load_dotenv
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+
+# Load optional local .env files (never overrides explicit environment variables)
+_ROOT_DIR = Path(__file__).resolve().parent.parent
+load_dotenv(_ROOT_DIR / ".env", override=False)
+load_dotenv(Path(__file__).resolve().parent / ".env", override=False)
 
 from api import audit, auth, cds, family, genetics, ml, patient_portal, patients, reports
 from database.connection import SessionLocal, init_db

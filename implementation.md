@@ -50,13 +50,13 @@
 - **Current Completion Status:** **Completed**.
 
 ### PHASE 4: Retrieval and Generation with RAG
-- **Objective:** Replace demo stub with ChromaDB RAG pipeline + configurable Gemini LLM + de-identification.
-- **Implementation Strategy:** Preserve `BaseClinicalAssistant`; build query disease identification, metadata-filtered retrieval, injection sanitization, strict PII stripping (`build_deidentified_patient_context`), and Gemini API call with deterministic evidence-synthesis fallback when `GEMINI_API_KEY` is unset.
-- **Required Inputs:** ChromaDB collection, `.env.example`, optional `GEMINI_API_KEY`.
-- **Files Created / Modified:** `backend/rag/{retriever,prompts}.py`, `backend/services/assistant_service.py`, `backend/api/genetics.py`, `frontend/src/{components/ChatInterface.jsx,pages/Assistant.jsx}`, `.env.example`, `backend/tests/test_rag_pipeline.py`, `docs/RAG_EVALUATION_REPORT.md`.
-- **Expected & Observed Outputs:** Verified citation-grounded RAG responses (`llm_connected=false` fallback active until `GEMINI_API_KEY` is provided).
-- **Testing Strategy & Acceptance Criteria:** PII stripping, injection sanitization, retrieval grounding, and out-of-domain guardrail tests pass.
-- **Current Completion Status:** **Completed (Retrieval & Evidence Synthesis Verified; Live Gemini Generation Pending `GEMINI_API_KEY`)**.
+- **Objective:** Replace demo stub with ChromaDB RAG pipeline + official Google Gen AI SDK (`google-genai`) + de-identification + probability/citation guardrails.
+- **Implementation Strategy:** Preserve `BaseClinicalAssistant`; implement 9-step workflow (`identify_condition`, ChromaDB retrieval, `calculate_genetic_risk()` deterministic probabilities, de-identified prompt with `system_instruction` & `<UNTRUSTED_MEDICAL_EVIDENCE>` isolation, official `google-genai` SDK call with `GEMINI_API_KEY`/`GEMINI_MODEL` via `.env`, citation & probability validation, and graceful fallback on missing key, rate limits, or API errors).
+- **Required Inputs:** ChromaDB collection, `.env.example`, `python-dotenv`, optional `GEMINI_API_KEY`.
+- **Files Created / Modified:** `backend/main.py` (`.env` loader), `backend/rag/{retriever,prompts}.py`, `backend/rag/verify_live_gemini.py`, `backend/security/guardrails.py`, `backend/services/assistant_service.py`, `backend/api/genetics.py`, `frontend/src/{components/ChatInterface.jsx,pages/Assistant.jsx}`, `.env.example`, `backend/tests/test_rag_pipeline.py`, `docs/RAG_EVALUATION_REPORT.md`.
+- **Expected & Observed Outputs:** Verified 9-step RAG workflow across all 6 disorders (`24/24` pytest passed, mocked SDK flow & rate-limit/error fallback passed, `vite build` passed in `2.88s`). Live Gemini generation remains **Pending** until `GEMINI_API_KEY` is entered in `.env`.
+- **Testing Strategy & Acceptance Criteria:** PII stripping, untrusted-evidence isolation, 6-disorder retrieval, citation/probability validation, and fallback tests pass.
+- **Current Completion Status:** **Completed for SDK Integration, Guardrails & Retrieval (Actual Live Gemini API Request Pending `GEMINI_API_KEY`)**.
 
 ### PHASE 5: Advanced Genetic Inheritance Engine
 - **Objective:** Support Autosomal Recessive, Autosomal Dominant (`Huntington Disease`), and sex-stratified X-Linked Recessive (`Hemophilia A`, `Duchenne MD`) inheritance models.

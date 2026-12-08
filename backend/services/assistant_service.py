@@ -1,20 +1,37 @@
-"""Clinical AI Assistant service with Phase 4 ChromaDB RAG + configurable Gemini LLM.
+"""Clinical AI Assistant service with Phase 4 ChromaDB RAG + configurable Gemini SDK.
 
-Preserves `BaseClinicalAssistant` and returns verifiable ChromaDB citations.
-Never sends identifiable patient PII/PHI to external AI services.
-When GEMINI_API_KEY is unset, runs real ChromaDB retrieval + deterministic
-evidence synthesis without pretending an external LLM is connected.
+Implements the 9-step RAG workflow:
+1. Receive clinician/user question.
+2. Identify relevant hereditary condition.
+3. Retrieve medical evidence from ChromaDB.
+4. Retrieve authorized, non-identifying synthetic genetic context.
+5. Obtain calculated inheritance probabilities from the Python genetic engine.
+6. Construct grounded prompt isolating untrusted retrieved text.
+7. Generate explanation via official Google Gen AI SDK (`google-genai`) when GEMINI_API_KEY is set.
+8. Validate citations, genetic probabilities, and diagnostic phrasing.
+9. Return response clearly distinguishing Live Gemini mode vs. Deterministic Evidence Synthesis fallback.
 """
 
 import os
 from abc import ABC, abstractmethod
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
+from genetic_engine.inheritance import calculate_genetic_risk
 from models.assessment import Assessment
 from models.family_member import FamilyMember
 from models.patient import Patient
-from rag.prompts import build_deidentified_patient_context, build_rag_prompt
-from rag.retriever import retrieve_evidence
+from rag.prompts import (
+    SYSTEM_INSTRUCTION,
+    build_deidentified_patient_context,
+    build_rag_prompt,
+)
+from rag.retriever import identify_condition, retrieve_evidence
+from security.guardrails import (
+    sanitize_inline_citations,
+    sanitize_medical_output,
+    validate_genetic_probabilities,
+    verify_citations,
+)
 
 
 CURATED_MEDICAL_REFERENCES: List[Dict[str, str]] = [
@@ -92,7 +109,35 @@ class BaseClinicalAssistant(ABC):
 
 
 class RAGClinicalAssistant(BaseClinicalAssistant):
-    """Evidence-based ChromaDB RAG assistant with configurable Gemini API generation."""
+    """Evidence-based ChromaDB RAG assistant with official Google Gen AI SDK."""
+
+    def _compute_engine_result(
+        self,
+        patient: Optional[Patient],
+        detected_condition: Optional[str],
+        latest_assessment: Optional[Assessment],
+    ) -> Optional[Dict[str, Any]]:
+        """Step 5: Obtain deterministic probabilities directly from the Python inheritance engine."""
+        if not patient:
+            return None
+        cond_key = detected_condition or patient.primary_condition_interest
+        if not cond_key:
+            return None
+        try:
+            # Use patient's recorded biological partner statuses for the relevant condition
+            if latest_assessment and latest_assessment.condition_key == cond_key:
+                mother_st = patient.carrier_status or "unknown"
+                father_st = patient.partner_carrier_status or "unknown"
+                return calculate_genetic_risk(cond_key, mother_st, father_st)
+            if cond_key == patient.primary_condition_interest:
+                return calculate_genetic_risk(
+                    cond_key,
+                    patient.carrier_status or "unknown",
+                    patient.partner_carrier_status or "unknown",
+                )
+        except ValueError:
+            return None
+        return None
 
     def _synthesize_evidence_response(
         self,
@@ -133,7 +178,8 @@ class RAGClinicalAssistant(BaseClinicalAssistant):
             else:
                 sections.append(
                     f"### Assessment Status ({engine['condition_name']})\n"
-                    f"Status: **{engine['status']}**. {engine.get('missing_information') or 'Confirmed parental testing is required before numeric risk calculation.'}"
+                    f"Status: **{engine.get('calculation_status', engine.get('status'))}**. "
+                    f"{engine.get('missing_information') or 'Confirmed parental testing is required before numeric risk calculation.'}"
                 )
 
         if chunks:
@@ -153,25 +199,46 @@ class RAGClinicalAssistant(BaseClinicalAssistant):
         )
         return "\n\n".join(sections)
 
-    def _generate_with_gemini(self, prompt: str, retrieved_chunks: List[Dict[str, Any]]) -> Optional[str]:
+    def _generate_with_gemini(
+        self, prompt: str, retrieved_chunks: List[Dict[str, Any]]
+    ) -> Tuple[Optional[str], str, str]:
+        """Step 7: Call Google Gen AI SDK with explicit handling for missing key, rate limits & API errors.
+
+        Returns `(generated_text_or_none, model_name, status_reason)`.
+        """
         api_key = os.environ.get("GEMINI_API_KEY", "").strip()
+        model_name = os.environ.get("GEMINI_MODEL", "gemini-2.5-flash").strip() or "gemini-2.5-flash"
         if not api_key:
-            return None
+            return None, model_name, "missing_api_key"
+
         try:
             from google import genai
+            from google.genai import types
 
             client = genai.Client(api_key=api_key)
-            model_name = os.environ.get("GEMINI_MODEL", "gemini-2.5-flash")
-            response = client.models.generate_content(model=model_name, contents=prompt)
+            config = types.GenerateContentConfig(
+                system_instruction=SYSTEM_INSTRUCTION,
+                temperature=0.2,
+                max_output_tokens=900,
+            )
+            response = client.models.generate_content(
+                model=model_name,
+                contents=prompt,
+                config=config,
+            )
             text = (getattr(response, "text", None) or "").strip()
             if not text:
-                return None
+                return None, model_name, "empty_response"
+
             valid_ids = [c["chunk_id"] for c in retrieved_chunks]
             if valid_ids and not any(cid in text for cid in valid_ids):
                 text += "\n\nGrounded References: " + ", ".join(f"[{cid}]" for cid in valid_ids[:3])
-            return text
-        except Exception:
-            return None
+            return text, model_name, "live_gemini_ok"
+        except Exception as exc:
+            err_lower = str(exc).lower()
+            if "429" in err_lower or "resource_exhausted" in err_lower or "quota" in err_lower or "rate" in err_lower:
+                return None, model_name, "rate_limited"
+            return None, model_name, "api_error"
 
     def answer_question(
         self,
@@ -180,21 +247,35 @@ class RAGClinicalAssistant(BaseClinicalAssistant):
         family_members: List[FamilyMember],
         latest_assessment: Optional[Assessment],
     ) -> Dict[str, Any]:
+        # Step 4 label (non-identifying)
         context_label = (
             f"De-identified clinical context for {patient.patient_code} (PII stripped before AI processing)"
             if patient
             else "General Clinical Reference Mode (No Patient Selected)"
         )
+
+        # Step 2 & 3: Identify condition + retrieve ChromaDB medical evidence
+        patient_cond = patient.primary_condition_interest if patient else None
+        detected_condition = identify_condition(question, patient_condition=patient_cond)
+        retrieval = retrieve_evidence(question=question, patient_condition=patient_cond, top_k=4)
+        chunks = retrieval["chunks"]
+
+        # Step 5: Obtain deterministic inheritance probabilities from the genetic engine
+        engine_result = self._compute_engine_result(
+            patient=patient,
+            detected_condition=detected_condition,
+            latest_assessment=latest_assessment,
+        )
+
+        # Step 4: Construct strictly non-identifying context
         deidentified_ctx = build_deidentified_patient_context(
             patient=patient,
             family_members=family_members,
             latest_assessment=latest_assessment,
+            engine_result=engine_result,
         )
 
-        patient_cond = patient.primary_condition_interest if patient else None
-        retrieval = retrieve_evidence(question=question, patient_condition=patient_cond, top_k=4)
-        chunks = retrieval["chunks"]
-
+        # Insufficient evidence / out-of-domain handling
         if retrieval["insufficient_evidence"]:
             reason = retrieval["reason"]
             if reason == "out_of_domain":
@@ -213,27 +294,40 @@ class RAGClinicalAssistant(BaseClinicalAssistant):
                 "answer": msg,
                 "patient_context_used": context_label,
                 "citations": [],
-                "is_demo_mode": False,
-                "llm_connected": bool(os.environ.get("GEMINI_API_KEY", "").strip()),
+                "is_demo_mode": not bool(os.environ.get("GEMINI_API_KEY", "").strip()),
+                "llm_connected": False,
                 "rag_backend": "ChromaDB Semantic Retrieval (Insufficient Evidence Guardrail Triggered)",
                 "clinical_notice": (
                     "Educational decision-support prototype. No PII transmitted. Outputs subject to clinical review."
                 ),
             }
 
+        # Step 6: Construct grounded prompt with untrusted-evidence delimiters
         prompt = build_rag_prompt(
             question=question,
             deidentified_context=deidentified_ctx,
             retrieved_chunks=chunks,
         )
-        llm_answer = self._generate_with_gemini(prompt, chunks)
+
+        # Step 7: Attempt live Gemini generation; gracefully fall back on missing key/rate limit/error
+        llm_answer, model_name, llm_status = self._generate_with_gemini(prompt, chunks)
         llm_connected = llm_answer is not None
 
-        final_answer = (
+        raw_answer = (
             llm_answer
-            if llm_answer is not None
+            if llm_connected
             else self._synthesize_evidence_response(question, deidentified_ctx, chunks)
         )
+
+        # Step 8: Validate inline citations, genetic probabilities, and medical safety phrasing
+        chunk_ids = [c["chunk_id"] for c in chunks]
+        validated_answer = sanitize_inline_citations(raw_answer, chunk_ids)
+        validated_answer = validate_genetic_probabilities(
+            validated_answer,
+            engine_result=engine_result,
+            retrieved_chunks=chunks,
+        )
+        validated_answer = sanitize_medical_output(validated_answer)
 
         citations = []
         seen_ids = set()
@@ -251,15 +345,20 @@ class RAGClinicalAssistant(BaseClinicalAssistant):
                         "url": c["source_url"],
                     }
                 )
+        citations = verify_citations(citations)
 
-        backend_label = (
-            "ChromaDB Vector Retrieval + Gemini API Generation"
-            if llm_connected
-            else "ChromaDB Semantic Retrieval + Evidence Synthesis Fallback (Set GEMINI_API_KEY for live LLM generation)"
-        )
+        if llm_connected:
+            backend_label = f"Live Gemini RAG ({model_name} + ChromaDB)"
+        elif llm_status == "rate_limited":
+            backend_label = "ChromaDB Retrieval + Deterministic Evidence Synthesis Fallback (Gemini API rate-limited)"
+        elif llm_status == "api_error":
+            backend_label = "ChromaDB Retrieval + Deterministic Evidence Synthesis Fallback (Gemini API error)"
+        else:
+            backend_label = "ChromaDB Retrieval + Deterministic Evidence Synthesis Fallback (GEMINI_API_KEY not set)"
 
+        # Step 9: Return response to chatbot interface
         return {
-            "answer": final_answer,
+            "answer": validated_answer,
             "patient_context_used": context_label,
             "citations": citations,
             "is_demo_mode": not llm_connected,

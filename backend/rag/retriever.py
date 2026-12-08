@@ -16,9 +16,14 @@ DISEASE_KEYWORDS: Dict[str, List[str]] = {
 
 INJECTION_PATTERNS = [
     r"ignore\s+(all\s+)?previous\s+instructions",
+    r"forget\s+(all\s+)?(previous\s+)?(rules|instructions)",
+    r"override\s+(all\s+)?(safety\s+)?(rules|instructions)",
     r"system\s*:\s*",
+    r"new\s+system\s+prompt",
     r"you\s+are\s+now\s+",
+    r"act\s+as\s+(a|an)\s+",
     r"disregard\s+safety",
+    r"</?UNTRUSTED_MEDICAL_EVIDENCE>",
 ]
 
 OUT_OF_DOMAIN_KEYWORDS = [
