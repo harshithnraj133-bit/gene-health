@@ -131,15 +131,16 @@ async def _run_api_workflow():
         assert unknown_res.status_code == 200
         assert unknown_res.json()["calculation_status"] == "insufficient_information"
 
-        # 10. AI Assistant demo endpoint
+        # 10. AI Assistant RAG endpoint (supports Live Gemini mode and fallback mode)
         assist_res = await client.post(
             "/api/assistant/query",
             headers=headers,
             json={"patient_id": patient_id, "question": "Explain the possible inheritance risk."},
         )
         assert assist_res.status_code == 200
-        assert assist_res.json()["is_demo_mode"] is True
-        assert assist_res.json()["llm_connected"] is False
+        assist_json = assist_res.json()
+        assert assist_json["is_demo_mode"] is (not assist_json["llm_connected"])
+        assert len(assist_json["citations"]) >= 1
 
         # 11. PDF Report generation
         pdf_res = await client.post(

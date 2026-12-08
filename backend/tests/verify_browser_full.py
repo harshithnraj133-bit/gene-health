@@ -77,11 +77,12 @@ def run_full_e2e():
         page.click("button:has-text('Calculate Mendelian Risk')")
         page.wait_for_selector("text=Insufficient Genetic Information", timeout=10000)
 
-        # 6. ChromaDB RAG AI Assistant
+        # 6. ChromaDB RAG AI Assistant (Live Gemini RAG mode)
         page.click("nav >> text=AI Assistant")
         page.wait_for_url("**/assistant")
         page.click("button:has-text('Explain the possible inheritance risk.')")
-        page.wait_for_selector("text=Evidence Citations", timeout=10000)
+        page.wait_for_selector("text=Evidence Citations", timeout=35000)
+        page.wait_for_selector("text=Live Gemini RAG", timeout=10000)
 
         # 7. PDF Assessment Report Download
         page.click("nav >> text=Assessment Reports")

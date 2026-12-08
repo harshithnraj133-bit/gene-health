@@ -12,9 +12,13 @@ Implements the 9-step RAG workflow:
 9. Return response clearly distinguishing Live Gemini mode vs. Deterministic Evidence Synthesis fallback.
 """
 
+import logging
 import os
+import time
 from abc import ABC, abstractmethod
 from typing import Any, Dict, List, Optional, Tuple
+
+logger = logging.getLogger(__name__)
 
 from genetic_engine.inheritance import calculate_genetic_risk
 from models.assessment import Assessment
@@ -219,13 +223,27 @@ class RAGClinicalAssistant(BaseClinicalAssistant):
             config = types.GenerateContentConfig(
                 system_instruction=SYSTEM_INSTRUCTION,
                 temperature=0.2,
-                max_output_tokens=900,
+                max_output_tokens=2048,
             )
-            response = client.models.generate_content(
-                model=model_name,
-                contents=prompt,
-                config=config,
-            )
+            response = None
+            last_exc: Optional[Exception] = None
+            for attempt in range(2):
+                try:
+                    response = client.models.generate_content(
+                        model=model_name,
+                        contents=prompt,
+                        config=config,
+                    )
+                    break
+                except Exception as exc:
+                    last_exc = exc
+                    err_name = type(exc).__name__.lower()
+                    if attempt == 0 and ("servererror" in err_name or "503" in str(exc) or "500" in str(exc)):
+                        time.sleep(1.5)
+                        continue
+                    raise
+            if response is None and last_exc is not None:
+                raise last_exc
             text = (getattr(response, "text", None) or "").strip()
             if not text:
                 return None, model_name, "empty_response"
@@ -235,6 +253,7 @@ class RAGClinicalAssistant(BaseClinicalAssistant):
                 text += "\n\nGrounded References: " + ", ".join(f"[{cid}]" for cid in valid_ids[:3])
             return text, model_name, "live_gemini_ok"
         except Exception as exc:
+            logger.warning("Gemini API fallback triggered (%s)", type(exc).__name__)
             err_lower = str(exc).lower()
             if "429" in err_lower or "resource_exhausted" in err_lower or "quota" in err_lower or "rate" in err_lower:
                 return None, model_name, "rate_limited"

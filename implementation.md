@@ -54,9 +54,9 @@
 - **Implementation Strategy:** Preserve `BaseClinicalAssistant`; implement 9-step workflow (`identify_condition`, ChromaDB retrieval, `calculate_genetic_risk()` deterministic probabilities, de-identified prompt with `system_instruction` & `<UNTRUSTED_MEDICAL_EVIDENCE>` isolation, official `google-genai` SDK call with `GEMINI_API_KEY`/`GEMINI_MODEL` via `.env`, citation & probability validation, and graceful fallback on missing key, rate limits, or API errors).
 - **Required Inputs:** ChromaDB collection, `.env.example`, `python-dotenv`, optional `GEMINI_API_KEY`.
 - **Files Created / Modified:** `backend/main.py` (`.env` loader), `backend/rag/{retriever,prompts}.py`, `backend/rag/verify_live_gemini.py`, `backend/security/guardrails.py`, `backend/services/assistant_service.py`, `backend/api/genetics.py`, `frontend/src/{components/ChatInterface.jsx,pages/Assistant.jsx}`, `.env.example`, `backend/tests/test_rag_pipeline.py`, `docs/RAG_EVALUATION_REPORT.md`.
-- **Expected & Observed Outputs:** Verified 9-step RAG workflow across all 6 disorders (`24/24` pytest passed, mocked SDK flow & rate-limit/error fallback passed, `vite build` passed in `2.88s`). Live Gemini generation remains **Pending** until `GEMINI_API_KEY` is entered in `.env`.
-- **Testing Strategy & Acceptance Criteria:** PII stripping, untrusted-evidence isolation, 6-disorder retrieval, citation/probability validation, and fallback tests pass.
-- **Current Completion Status:** **Completed for SDK Integration, Guardrails & Retrieval (Actual Live Gemini API Request Pending `GEMINI_API_KEY`)**.
+- **Expected & Observed Outputs:** Live Gemini API (`gemini-2.5-flash`) + ChromaDB RAG verified across all 6 disorders (`verify_live_gemini.py` -> `live_gemini_verified: true`, `test_live_six_disorders.py` -> `all_six_disorders_live_verified: true`, `24/24` pytest passed, `verify_browser_full.py` confirmed `Live Gemini RAG` UI badge).
+- **Testing Strategy & Acceptance Criteria:** PII stripping, untrusted-evidence isolation, live 6-disorder retrieval + generation, citation/probability validation, and fallback tests pass.
+- **Current Completion Status:** **Completed & Live Verified (`gemini-2.5-flash` + ChromaDB)**.
 
 ### PHASE 5: Advanced Genetic Inheritance Engine
 - **Objective:** Support Autosomal Recessive, Autosomal Dominant (`Huntington Disease`), and sex-stratified X-Linked Recessive (`Hemophilia A`, `Duchenne MD`) inheritance models.
@@ -137,7 +137,7 @@
 | **RTM-08** | Licensed medical KB, synthetic genetic cohort & Dataset C profiles | Ph. 1 | Ph. 1 | `backend/data_pipeline/*`, `data/{raw,cleaned,synthetic,metadata}/` | **Completed** |
 | **RTM-09** | Section-aware medical chunking with provenance metadata | Ph. 2 | Ph. 2 | `backend/rag/chunker.py`, `data/processed/medical_chunks.jsonl` | **Completed** |
 | **RTM-10** | Persistent ChromaDB embeddings (`all-MiniLM-L6-v2`) & filtered search | Ph. 3 | Ph. 3 | `backend/rag/vector_store.py`, `backend/chroma_db/` | **Completed** |
-| **RTM-11** | Evidence-based RAG assistant (de-identified + configurable Gemini API) | Ph. 4 | Ph. 4 | `backend/rag/{retriever,prompts}.py`, `services/assistant_service.py` | **Completed** *(Live LLM pending key)* |
+| **RTM-11** | Evidence-based RAG assistant (de-identified + live Gemini API) | Ph. 4 | Ph. 4 | `backend/rag/{retriever,prompts}.py`, `services/assistant_service.py` | **Completed & Live Verified** |
 | **RTM-12** | Logistic Regression & Random Forest vs. rule baseline (non-overriding) | Ph. 6 | Ph. 6 | `backend/ml/{train_models,predictor}.py`, `backend/api/ml.py` | **Completed** |
 | **RTM-13** | Separate Patient Portal, consent linking, clinical notes & screening CDS | Ph. 7 | Ph. 7 | `backend/api/{patient_portal,cds}.py`, `pages/PatientPortal.jsx` | **Completed** |
 | **RTM-14** | AES-256-GCM encryption, RBAC, audit logs & citation/injection guardrails | Ph. 8 | Ph. 8 | `backend/security/*`, `backend/api/audit.py`, `models/audit_log.py` | **Completed** |
