@@ -38,24 +38,24 @@ export default function Sidebar({ isOpen, onClose }) {
     <>
       {isOpen && (
         <div
-          className="fixed inset-0 z-30 bg-slate-900/50 lg:hidden"
+          className="fixed inset-0 z-30 bg-obsidian-950/70 backdrop-blur-sm lg:hidden"
           onClick={onClose}
         />
       )}
       <aside
-        className={`fixed inset-y-0 left-0 z-40 w-64 bg-navy-900 text-slate-100 flex flex-col transition-transform duration-200 lg:static lg:translate-x-0 ${
+        className={`fixed inset-y-0 left-0 z-40 w-64 bg-obsidian-900/95 backdrop-blur-xl text-slate-100 border-r border-wisteria-400/15 flex flex-col transition-transform duration-200 lg:static lg:translate-x-0 ${
           isOpen ? 'translate-x-0' : '-translate-x-full'
         }`}
       >
         {/* Brand Header */}
-        <div className="flex items-center justify-between px-5 py-5 border-b border-slate-800">
+        <div className="flex items-center justify-between px-5 py-5 border-b border-wisteria-400/15">
           <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-xl bg-teal-500/20 border border-teal-400/30 flex items-center justify-center text-teal-400">
+            <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-iris-500/30 to-jade-500/30 border border-iris-400/40 flex items-center justify-center text-jade-400 shadow-[0_0_15px_rgba(99,91,255,0.3)]">
               <Dna className="w-5 h-5" />
             </div>
             <div>
-              <h1 className="text-base font-bold tracking-tight text-white">GeneBridge AI</h1>
-              <p className="text-[11px] text-teal-300/90 font-medium">Clinical Decision Support</p>
+              <h1 className="text-base font-bold tracking-tight text-white">GenHealth</h1>
+              <p className="text-[11px] text-wisteria-300 font-medium">Genomic Decision Support</p>
             </div>
           </div>
           <button
@@ -68,7 +68,7 @@ export default function Sidebar({ isOpen, onClose }) {
         </div>
 
         {/* Navigation Links */}
-        <nav className="flex-1 px-3 py-4 space-y-1 overflow-y-auto">
+        <nav className="flex-1 px-3 py-4 space-y-1.5 overflow-y-auto">
           {NAV_ITEMS.map(({ to, label, icon: Icon }) => (
             <NavLink
               key={to}
@@ -76,10 +76,10 @@ export default function Sidebar({ isOpen, onClose }) {
               end={to === '/'}
               onClick={onClose}
               className={({ isActive }) =>
-                `flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition-colors ${
+                `flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition-all ${
                   isActive
-                    ? 'bg-teal-600 text-white shadow-sm'
-                    : 'text-slate-300 hover:bg-navy-800 hover:text-white'
+                    ? 'bg-gradient-to-r from-iris-500 to-iris-600 text-white shadow-[0_4px_18px_rgba(99,91,255,0.4)]'
+                    : 'text-slate-300 hover:bg-obsidian-800 hover:text-white'
                 }`
               }
             >
@@ -90,16 +90,16 @@ export default function Sidebar({ isOpen, onClose }) {
         </nav>
 
         {/* Academic Prototype Badge + Logout */}
-        <div className="p-4 border-t border-slate-800 space-y-3">
-          <div className="rounded-xl bg-navy-800/90 border border-slate-700/70 p-3 text-xs text-slate-300">
-            <p className="font-semibold text-teal-300">Educational MVP</p>
+        <div className="p-4 border-t border-wisteria-400/15 space-y-3">
+          <div className="rounded-xl bg-obsidian-800/90 border border-champagne-400/25 p-3 text-xs text-slate-300">
+            <p className="font-semibold text-champagne-400">Educational Prototype</p>
             <p className="mt-0.5 text-[11px] text-slate-400 leading-relaxed">
               Synthetic records only. Not a clinically validated diagnostic tool.
             </p>
           </div>
           <button
             onClick={handleLogout}
-            className="w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium text-rose-300 hover:bg-rose-500/10 hover:text-rose-200 transition-colors"
+            className="w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium text-rose-300 hover:bg-rose-500/15 hover:text-rose-200 transition-colors"
           >
             <LogOut className="w-4 h-4" />
             <span>Logout</span>

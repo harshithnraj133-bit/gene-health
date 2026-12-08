@@ -140,14 +140,14 @@ export default function Patients() {
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900">Patient Management</h1>
-          <p className="text-sm text-slate-500 mt-0.5">
+          <h1 className="text-2xl font-bold text-slate-900 dark:text-white">Patient Management</h1>
+          <p className="text-sm text-slate-500 dark:text-slate-400 mt-0.5">
             Register synthetic couple records, partner history, and genetic screening status
           </p>
         </div>
         <button
           onClick={openCreateModal}
-          className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-sm font-semibold shadow-sm self-start"
+          className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-iris-500 to-iris-600 hover:from-iris-400 hover:to-iris-500 text-white text-sm font-semibold shadow-md self-start"
         >
           <Plus className="w-4 h-4" />
           <span>Add Patient</span>
@@ -205,11 +205,11 @@ export default function Patients() {
 
       {/* Add / Edit Modal */}
       {modalOpen && (
-        <div className="fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-4">
-          <div className="bg-white rounded-3xl shadow-2xl w-full max-w-3xl max-h-[90vh] overflow-y-auto p-6">
-            <div className="flex items-center justify-between pb-4 border-b border-slate-200">
+        <div className="fixed inset-0 z-50 bg-obsidian-950/75 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-white dark:bg-obsidian-800 border border-slate-200 dark:border-wisteria-400/25 rounded-3xl shadow-2xl w-full max-w-3xl max-h-[90vh] overflow-y-auto p-6">
+            <div className="flex items-center justify-between pb-4 border-b border-slate-200 dark:border-wisteria-400/15">
               <div>
-                <h2 className="text-lg font-bold text-slate-900">
+                <h2 className="text-lg font-bold text-slate-900 dark:text-white">
                   {editingPatient ? `Edit Patient (${editingPatient.patient_code})` : 'Register New Patient'}
                 </h2>
                 <p className="text-xs text-slate-500">Synthetic demonstration data only — no real PHI</p>

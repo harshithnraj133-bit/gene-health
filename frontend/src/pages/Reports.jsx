@@ -55,13 +55,13 @@ export default function Reports() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-bold text-slate-900">Assessment Reports (PDF)</h1>
-        <p className="text-sm text-slate-500 mt-0.5">
+        <h1 className="text-2xl font-bold text-slate-900 dark:text-white">Assessment Reports (PDF)</h1>
+        <p className="text-sm text-slate-500 dark:text-slate-400 mt-0.5">
           Generate downloadable ReportLab clinical decision-support PDF summaries
         </p>
       </div>
 
-      <div className="rounded-2xl bg-amber-50 border border-amber-200 p-4 flex items-center gap-3 text-xs text-amber-900">
+      <div className="rounded-2xl bg-champagne-500/10 border border-champagne-400/35 p-4 flex items-center gap-3 text-xs text-amber-900 dark:text-champagne-300">
         <AlertTriangle className="w-4 h-4 text-amber-700 shrink-0" />
         <span>
           All generated PDFs prominently display:{' '}
@@ -112,7 +112,7 @@ export default function Reports() {
           <button
             onClick={handleGeneratePdf}
             disabled={downloading || !selectedPatientId}
-            className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-navy-900 hover:bg-navy-800 text-white text-sm font-semibold shadow-sm"
+            className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-iris-500 to-iris-600 hover:from-iris-400 hover:to-iris-500 text-white text-sm font-semibold shadow-md"
           >
             <FileDown className="w-4 h-4" />
             <span>{downloading ? 'Building PDF...' : 'Download PDF Report'}</span>

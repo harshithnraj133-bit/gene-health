@@ -101,13 +101,13 @@ export default function PatientDetails() {
           </Link>
           <div>
             <div className="flex items-center gap-3">
-              <h1 className="text-2xl font-bold text-slate-900">{patient.full_name}</h1>
-              <span className="font-mono text-xs font-bold px-2.5 py-1 rounded-lg bg-teal-50 text-teal-700 border border-teal-200">
+              <h1 className="text-2xl font-bold text-slate-900 dark:text-white">{patient.full_name}</h1>
+              <span className="font-mono text-xs font-bold px-2.5 py-1 rounded-lg bg-iris-500/15 text-iris-700 dark:text-wisteria-200 border border-iris-400/30">
                 {patient.patient_code}
               </span>
               <StatusBadge status={patient.assessment_status} />
             </div>
-            <p className="text-sm text-slate-500 mt-0.5">
+            <p className="text-sm text-slate-500 dark:text-slate-400 mt-0.5">
               Synthetic Pre-Conception Patient, Partner &amp; Clinical Decision Support Profile
             </p>
           </div>

@@ -43,10 +43,10 @@ export default function Settings({ onDoctorUpdated }) {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-bold text-slate-900">
+        <h1 className="text-2xl font-bold text-slate-900 dark:text-white">
           Doctor Profile, ML Metrics &amp; Security Audit Logs
         </h1>
-        <p className="text-sm text-slate-500 mt-0.5">
+        <p className="text-sm text-slate-500 dark:text-slate-400 mt-0.5">
           Manage clinician profile, inspect synthetic ML benchmark metrics, and review audit logs
         </p>
       </div>

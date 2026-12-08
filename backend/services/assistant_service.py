@@ -299,7 +299,7 @@ class RAGClinicalAssistant(BaseClinicalAssistant):
             reason = retrieval["reason"]
             if reason == "out_of_domain":
                 msg = (
-                    "This question appears outside GeneBridge AI's hereditary genetics & pre-conception "
+                    "This question appears outside GenHealth's hereditary genetics & pre-conception "
                     "clinical decision-support scope. Please ask about supported hereditary disorders, "
                     "inheritance patterns, carrier status, missing genetic information, or screening options."
                 )

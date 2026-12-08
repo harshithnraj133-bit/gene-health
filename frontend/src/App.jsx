@@ -2,6 +2,8 @@ import React, { useEffect, useState } from 'react';
 import { BrowserRouter, Navigate, Outlet, Route, Routes } from 'react-router-dom';
 import Sidebar from './components/Sidebar';
 import Navbar from './components/Navbar';
+import { MolecularBackdrop } from './components/GenomicVisuals';
+import { ThemeProvider } from './context/ThemeContext';
 import Landing from './pages/Landing';
 import Login from './pages/Login';
 import Register from './pages/Register';
@@ -41,11 +43,12 @@ function ProtectedDoctorLayout({ doctor, setDoctor }) {
   }
 
   return (
-    <div className="min-h-screen flex bg-slate-50">
+    <div className="min-h-screen flex bg-[#F7F6FC] dark:bg-obsidian-900 text-slate-900 dark:text-slate-100 relative overflow-hidden transition-colors duration-300">
+      <MolecularBackdrop />
       <Sidebar isOpen={sidebarOpen} onClose={() => setSidebarOpen(false)} />
-      <div className="flex-1 flex flex-col min-w-0">
+      <div className="flex-1 flex flex-col min-w-0 relative z-10">
         <Navbar onOpenSidebar={() => setSidebarOpen(true)} doctor={doctor} />
-        <main className="flex-1 p-4 lg:p-8 max-w-7xl w-full mx-auto">
+        <main className="flex-1 p-4 lg:p-8 max-w-7xl w-full mx-auto animate-page-enter">
           <Outlet />
         </main>
       </div>
@@ -76,24 +79,26 @@ export default function App() {
   });
 
   return (
-    <BrowserRouter>
-      <Routes>
-        <Route path="/welcome" element={<Landing />} />
-        <Route path="/login" element={<Login />} />
-        <Route path="/register" element={<Register />} />
-        <Route path="/patient-portal" element={<ProtectedPatientRoute />} />
-        <Route element={<ProtectedDoctorLayout doctor={doctor} setDoctor={setDoctor} />}>
-          <Route path="/" element={<Dashboard />} />
-          <Route path="/patients" element={<Patients />} />
-          <Route path="/patients/:id" element={<PatientDetails />} />
-          <Route path="/family-tree" element={<FamilyTreePage />} />
-          <Route path="/genetic-analysis" element={<GeneticAnalysis />} />
-          <Route path="/assistant" element={<Assistant />} />
-          <Route path="/reports" element={<Reports />} />
-          <Route path="/settings" element={<Settings onDoctorUpdated={setDoctor} />} />
-        </Route>
-        <Route path="*" element={<Navigate to="/" replace />} />
-      </Routes>
-    </BrowserRouter>
+    <ThemeProvider>
+      <BrowserRouter>
+        <Routes>
+          <Route path="/welcome" element={<Landing />} />
+          <Route path="/login" element={<Login />} />
+          <Route path="/register" element={<Register />} />
+          <Route path="/patient-portal" element={<ProtectedPatientRoute />} />
+          <Route element={<ProtectedDoctorLayout doctor={doctor} setDoctor={setDoctor} />}>
+            <Route path="/" element={<Dashboard />} />
+            <Route path="/patients" element={<Patients />} />
+            <Route path="/patients/:id" element={<PatientDetails />} />
+            <Route path="/family-tree" element={<FamilyTreePage />} />
+            <Route path="/genetic-analysis" element={<GeneticAnalysis />} />
+            <Route path="/assistant" element={<Assistant />} />
+            <Route path="/reports" element={<Reports />} />
+            <Route path="/settings" element={<Settings onDoctorUpdated={setDoctor} />} />
+          </Route>
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
+      </BrowserRouter>
+    </ThemeProvider>
   );
 }

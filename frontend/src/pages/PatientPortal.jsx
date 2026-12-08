@@ -14,6 +14,8 @@ import {
 import FamilyTree from '../components/FamilyTree';
 import StatusBadge from '../components/StatusBadge';
 import ChatInterface from '../components/ChatInterface';
+import { MolecularBackdrop } from '../components/GenomicVisuals';
+import { ThemeToggle } from '../context/ThemeContext';
 import { assistantAPI, patientPortalAPI, reportsAPI } from '../services/api';
 
 const TABS = [
@@ -29,6 +31,7 @@ export default function PatientPortal() {
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [toast, setToast] = useState('');
+  const [ragStatus, setRagStatus] = useState(null);
   const navigate = useNavigate();
 
   const [profileForm, setProfileForm] = useState({});
@@ -51,7 +54,7 @@ export default function PatientPortal() {
     {
       role: 'assistant',
       content:
-        'Welcome to your GeneBridge AI Patient Assistant. Ask about inheritance patterns, carrier status, or pre-conception screening. All responses are grounded in public medical references and require review by your clinician.',
+        'Welcome to your GenHealth Patient Assistant. Ask about inheritance patterns, carrier status, or pre-conception screening. All responses are grounded in public medical references and require review by your clinician.',
       citations: [],
     },
   ]);
@@ -165,6 +168,10 @@ export default function PatientPortal() {
         patient_id: data?.patient?.id,
         question,
       });
+      setRagStatus({
+        rag_backend: res.data.rag_backend,
+        llm_connected: res.data.llm_connected,
+      });
       setMessages((prev) => [
         ...prev,
         { role: 'assistant', content: res.data.answer, citations: res.data.citations },
@@ -175,30 +182,36 @@ export default function PatientPortal() {
   };
 
   if (loading || !data) {
-    return <div className="min-h-screen flex items-center justify-center text-sm text-slate-500">Loading Patient Portal...</div>;
+    return (
+      <div className="min-h-screen bg-[#F7F6FC] dark:bg-obsidian-900 flex items-center justify-center text-sm text-slate-500 dark:text-wisteria-300">
+        Loading Patient Portal...
+      </div>
+    );
   }
 
   return (
-    <div className="min-h-screen bg-slate-50">
-      {/* Header */}
-      <header className="bg-navy-900 text-white px-6 py-4">
+    <div className="min-h-screen bg-[#F7F6FC] dark:bg-obsidian-900 text-slate-900 dark:text-slate-100 relative overflow-hidden transition-colors">
+      <MolecularBackdrop />
+
+      <header className="relative z-20 bg-obsidian-900/95 backdrop-blur-xl text-white border-b border-wisteria-400/20 px-6 py-4">
         <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-xl bg-teal-500/20 border border-teal-400/40 flex items-center justify-center text-teal-400">
+            <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-iris-500/30 to-jade-500/30 border border-jade-400/40 flex items-center justify-center text-jade-400">
               <Dna className="w-5 h-5" />
             </div>
             <div>
-              <h1 className="font-bold text-base">GeneBridge AI — Patient Portal</h1>
-              <p className="text-xs text-teal-300">
-                {data.patient.full_name} ({data.patient.patient_code}) • Synthetic Academic Profile
+              <h1 className="font-bold text-base">GenHealth — Patient Portal</h1>
+              <p className="text-xs text-wisteria-300">
+                {data.patient.full_name} (<span className="font-mono">{data.patient.patient_code}</span>) • Synthetic Academic Profile
               </p>
             </div>
           </div>
 
           <div className="flex items-center gap-3">
+            <ThemeToggle />
             <button
               onClick={handleDownloadPdf}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-teal-600 hover:bg-teal-500 text-xs font-semibold"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-gradient-to-r from-jade-500 to-jade-600 hover:from-jade-400 hover:to-jade-500 text-xs font-semibold text-white"
             >
               <FileDown className="w-4 h-4" /> Download My Report
             </button>
@@ -212,23 +225,22 @@ export default function PatientPortal() {
         </div>
       </header>
 
-      <main className="max-w-7xl mx-auto px-4 sm:px-6 py-6 space-y-6">
+      <main className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 py-6 space-y-6 animate-page-enter">
         {toast && (
-          <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-medium flex items-center gap-2">
+          <div className="p-3 rounded-xl bg-jade-500/15 border border-jade-400/40 text-jade-800 dark:text-jade-300 text-xs font-medium flex items-center gap-2">
             <CheckCircle2 className="w-4 h-4" /> {toast}
           </div>
         )}
 
-        {/* Navigation Tabs */}
-        <div className="flex flex-wrap gap-2 border-b border-slate-200 pb-3">
+        <div className="flex flex-wrap gap-2 border-b border-slate-200 dark:border-wisteria-400/15 pb-3">
           {TABS.map(({ id, label, icon: Icon }) => (
             <button
               key={id}
               onClick={() => setTab(id)}
-              className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold transition-colors ${
+              className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold transition-all ${
                 tab === id
-                  ? 'bg-navy-900 text-white'
-                  : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-100'
+                  ? 'bg-gradient-to-r from-iris-500 to-iris-600 text-white shadow-md'
+                  : 'bg-white/80 dark:bg-obsidian-800/80 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-wisteria-400/20 hover:border-iris-400'
               }`}
             >
               <Icon className="w-4 h-4" /> {label}
@@ -236,30 +248,38 @@ export default function PatientPortal() {
           ))}
         </div>
 
-        {/* Tab 1: Overview & Doctor-Reviewed Results */}
         {tab === 'overview' && (
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
             <div className="card-medical p-5 space-y-3">
-              <h2 className="text-base font-bold text-slate-900">Doctor-Reviewed Assessments</h2>
+              <h2 className="text-base font-bold text-slate-900 dark:text-white">
+                Doctor-Reviewed Assessments
+              </h2>
               {data.assessments.length === 0 ? (
-                <p className="text-xs text-slate-500">No genetic assessments logged yet.</p>
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  No genetic assessments logged yet.
+                </p>
               ) : (
                 data.assessments.map((a) => (
-                  <div key={a.id} className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
+                  <div
+                    key={a.id}
+                    className="p-4 rounded-xl bg-slate-50 dark:bg-obsidian-900/70 border border-slate-200 dark:border-wisteria-400/15 space-y-2"
+                  >
                     <div className="flex items-center justify-between">
-                      <span className="font-bold text-sm text-slate-900">{a.condition_name}</span>
+                      <span className="font-bold text-sm text-slate-900 dark:text-white">
+                        {a.condition_name}
+                      </span>
                       <StatusBadge status={a.status} />
                     </div>
-                    <p className="text-xs text-slate-600">{a.result_summary}</p>
+                    <p className="text-xs text-slate-600 dark:text-slate-300">{a.result_summary}</p>
                     {a.affected_probability !== null && (
                       <div className="flex flex-wrap gap-2 text-[11px] font-semibold">
-                        <span className="px-2 py-0.5 rounded bg-rose-50 text-rose-700 border border-rose-200">
+                        <span className="px-2 py-0.5 rounded bg-rose-500/15 text-rose-700 dark:text-rose-300 border border-rose-400/30">
                           Affected: {a.affected_probability}%
                         </span>
-                        <span className="px-2 py-0.5 rounded bg-amber-50 text-amber-700 border border-amber-200">
+                        <span className="px-2 py-0.5 rounded bg-champagne-500/15 text-amber-800 dark:text-champagne-300 border border-champagne-400/30">
                           Carrier: {a.carrier_probability}%
                         </span>
-                        <span className="px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200">
+                        <span className="px-2 py-0.5 rounded bg-jade-500/15 text-jade-700 dark:text-jade-300 border border-jade-400/30">
                           Non-Carrier: {a.unaffected_non_carrier_probability}%
                         </span>
                       </div>
@@ -270,21 +290,30 @@ export default function PatientPortal() {
             </div>
 
             <div className="card-medical p-5 space-y-3">
-              <h2 className="text-base font-bold text-slate-900">Clinician Review Notes</h2>
+              <h2 className="text-base font-bold text-slate-900 dark:text-white">
+                Clinician Review Notes
+              </h2>
               {data.clinical_notes.length === 0 ? (
-                <p className="text-xs text-slate-500">No clinician notes added yet.</p>
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  No clinician notes added yet.
+                </p>
               ) : (
                 data.clinical_notes.map((n) => (
-                  <div key={n.id} className="p-4 rounded-xl bg-teal-50/60 border border-teal-200 space-y-1.5">
+                  <div
+                    key={n.id}
+                    className="p-4 rounded-xl bg-jade-500/10 border border-jade-400/30 space-y-1.5"
+                  >
                     <div className="flex items-center justify-between">
-                      <span className="text-xs font-bold text-teal-900 capitalize">
+                      <span className="text-xs font-bold text-jade-800 dark:text-jade-300 capitalize">
                         {n.screening_stage.replaceAll('_', ' ')}
                       </span>
-                      <span className="text-[11px] px-2 py-0.5 rounded-full bg-white border border-teal-200 text-teal-800 font-semibold">
+                      <span className="text-[11px] px-2 py-0.5 rounded-full bg-white/80 dark:bg-obsidian-800 border border-jade-400/30 text-jade-700 dark:text-jade-300 font-semibold">
                         {n.review_status}
                       </span>
                     </div>
-                    <p className="text-xs text-slate-700 leading-relaxed">{n.note_text}</p>
+                    <p className="text-xs text-slate-700 dark:text-slate-200 leading-relaxed">
+                      {n.note_text}
+                    </p>
                   </div>
                 ))
               )}
@@ -292,13 +321,16 @@ export default function PatientPortal() {
           </div>
         )}
 
-        {/* Tab 2: Personal & Partner Profile */}
         {tab === 'profile' && (
           <form onSubmit={handleSaveProfile} className="card-medical p-6 space-y-4">
-            <h2 className="text-base font-bold text-slate-900">Personal &amp; Partner Genetic Intake</h2>
+            <h2 className="text-base font-bold text-slate-900 dark:text-white">
+              Personal &amp; Partner Genetic Intake
+            </h2>
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">Your Age</label>
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                  Your Age
+                </label>
                 <input
                   type="number"
                   value={profileForm.age || ''}
@@ -307,7 +339,9 @@ export default function PatientPortal() {
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">Partner Name</label>
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                  Partner Name
+                </label>
                 <input
                   value={profileForm.partner_name || ''}
                   onChange={(e) => setProfileForm({ ...profileForm, partner_name: e.target.value })}
@@ -315,7 +349,7 @@ export default function PatientPortal() {
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
                   Synthetic Phone
                 </label>
                 <input
@@ -325,7 +359,7 @@ export default function PatientPortal() {
                 />
               </div>
               <div className="md:col-span-3">
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
                   Family History Notes
                 </label>
                 <textarea
@@ -338,21 +372,22 @@ export default function PatientPortal() {
             </div>
             <button
               type="submit"
-              className="px-5 py-2.5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-sm font-semibold"
+              className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-iris-500 to-iris-600 text-white text-sm font-semibold"
             >
               Save Profile Changes
             </button>
           </form>
         )}
 
-        {/* Tab 3: Interactive Family Tree */}
         {tab === 'family' && (
           <div className="space-y-6">
             <div className="card-medical p-5">
               <FamilyTree members={data.family_members} />
             </div>
             <form onSubmit={handleAddFamily} className="card-medical p-5 space-y-4">
-              <h3 className="text-sm font-bold text-slate-900">Add Family History Member</h3>
+              <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+                Add Family History Member
+              </h3>
               <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
                 <input
                   required
@@ -391,7 +426,7 @@ export default function PatientPortal() {
               </div>
               <button
                 type="submit"
-                className="px-4 py-2 rounded-xl bg-teal-600 text-white text-xs font-semibold"
+                className="px-4 py-2 rounded-xl bg-jade-600 text-white text-xs font-semibold"
               >
                 Add Relative
               </button>
@@ -399,27 +434,30 @@ export default function PatientPortal() {
           </div>
         )}
 
-        {/* Tab 4: Consent Management & Synthetic Uploads */}
         {tab === 'consent' && (
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
             <div className="card-medical p-5 space-y-4">
-              <h2 className="text-base font-bold text-slate-900">Consent-Based Doctor Access</h2>
-              <p className="text-xs text-slate-500">
+              <h2 className="text-base font-bold text-slate-900 dark:text-white">
+                Consent-Based Doctor Access
+              </h2>
+              <p className="text-xs text-slate-500 dark:text-slate-400">
                 Grant or revoke access for clinicians to view your genetic profile, family tree, and reports.
               </p>
               {data.consents.map((c) => (
                 <div
                   key={c.doctor_id}
-                  className="p-4 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between gap-3"
+                  className="p-4 rounded-xl bg-slate-50 dark:bg-obsidian-900/70 border border-slate-200 dark:border-wisteria-400/20 flex items-center justify-between gap-3"
                 >
                   <div>
-                    <p className="text-sm font-bold text-slate-900">{c.doctor_name}</p>
-                    <p className="text-xs text-slate-500">{c.specialty} • {c.clinic_name}</p>
+                    <p className="text-sm font-bold text-slate-900 dark:text-white">{c.doctor_name}</p>
+                    <p className="text-xs text-slate-500 dark:text-slate-400">
+                      {c.specialty} • {c.clinic_name}
+                    </p>
                     <span
                       className={`inline-block mt-1 px-2 py-0.5 rounded-full text-[11px] font-semibold ${
                         c.status === 'granted'
-                          ? 'bg-emerald-100 text-emerald-800'
-                          : 'bg-rose-100 text-rose-800'
+                          ? 'bg-jade-500/15 text-jade-700 dark:text-jade-300'
+                          : 'bg-rose-500/15 text-rose-700 dark:text-rose-300'
                       }`}
                     >
                       Status: {c.status}
@@ -429,7 +467,7 @@ export default function PatientPortal() {
                     {c.status !== 'granted' ? (
                       <button
                         onClick={() => handleConsentToggle(c.doctor_id, 'granted')}
-                        className="px-3 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-semibold"
+                        className="px-3 py-1.5 rounded-lg bg-jade-600 text-white text-xs font-semibold"
                       >
                         Grant Access
                       </button>
@@ -447,8 +485,8 @@ export default function PatientPortal() {
             </div>
 
             <div className="card-medical p-5 space-y-4">
-              <h2 className="text-base font-bold text-slate-900 flex items-center gap-2">
-                <FileUp className="w-4 h-4 text-teal-600" /> Upload Synthetic Lab Report Summary
+              <h2 className="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
+                <FileUp className="w-4 h-4 text-jade-500" /> Upload Synthetic Lab Report Summary
               </h2>
               <form onSubmit={handleUpload} className="space-y-3">
                 <input
@@ -468,16 +506,19 @@ export default function PatientPortal() {
                 />
                 <button
                   type="submit"
-                  className="px-4 py-2 rounded-xl bg-navy-900 text-white text-xs font-semibold"
+                  className="px-4 py-2 rounded-xl bg-iris-600 text-white text-xs font-semibold"
                 >
                   Save Encrypted Summary
                 </button>
               </form>
-              <div className="space-y-2 pt-2 border-t border-slate-200">
+              <div className="space-y-2 pt-2 border-t border-slate-200 dark:border-wisteria-400/15">
                 {data.uploaded_reports.map((u) => (
-                  <div key={u.id} className="p-3 rounded-xl bg-slate-50 border border-slate-200 text-xs">
-                    <p className="font-bold text-slate-900">{u.title}</p>
-                    <p className="text-slate-600 mt-1">{u.summary_text}</p>
+                  <div
+                    key={u.id}
+                    className="p-3 rounded-xl bg-slate-50 dark:bg-obsidian-900/70 border border-slate-200 dark:border-wisteria-400/15 text-xs"
+                  >
+                    <p className="font-bold text-slate-900 dark:text-white">{u.title}</p>
+                    <p className="text-slate-600 dark:text-slate-300 mt-1">{u.summary_text}</p>
                   </div>
                 ))}
               </div>
@@ -485,7 +526,6 @@ export default function PatientPortal() {
           </div>
         )}
 
-        {/* Tab 5: Patient RAG Assistant */}
         {tab === 'assistant' && (
           <ChatInterface
             messages={messages}
@@ -496,6 +536,7 @@ export default function PatientPortal() {
             ]}
             onSendMessage={handleSendChat}
             loading={chatLoading}
+            ragStatus={ragStatus}
           />
         )}
       </main>

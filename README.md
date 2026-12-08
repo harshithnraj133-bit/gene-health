@@ -1,4 +1,4 @@
-# GeneBridge AI — Pre-Conception Hereditary Risk & Clinical Decision Support Platform
+# GenHealth — Pre-Conception Hereditary Risk & Clinical Decision Support Platform
 
 > **Educational Decision-Support Prototype:** Built for academic demonstration using synthetic patient records and public-domain medical references (NIH MedlinePlus Genetics). It is **not** a clinically validated diagnostic system, and all outputs remain subject to qualified clinical review.
 

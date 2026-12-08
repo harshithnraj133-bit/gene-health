@@ -1,4 +1,4 @@
-# GeneBridge AI / GeneHealth — Implementation Roadmap & Completion Status
+# GenHealth — Implementation Roadmap & Completion Status
 
 > **Prototype Scope Notice:** This application is strictly an **educational and academic decision-support prototype**. It uses synthetic patient records and public-domain NIH MedlinePlus Genetics medical references only. It is **not** a clinically validated diagnostic system, and all outputs remain subject to qualified clinical review.
 

@@ -47,7 +47,7 @@ def generate_assessment_pdf(
         leftMargin=0.6 * inch,
         topMargin=0.6 * inch,
         bottomMargin=0.6 * inch,
-        title=f"GeneBridge AI Assessment Report - {patient.patient_code}",
+        title=f"GenHealth Assessment Report - {patient.patient_code}",
     )
 
     styles = getSampleStyleSheet()
@@ -94,7 +94,7 @@ def generate_assessment_pdf(
     header_table = Table(
         [
             [
-                Paragraph("GeneBridge AI — Genetic Risk Assessment Report", title_style),
+                Paragraph("GenHealth — Genetic Risk Assessment Report", title_style),
             ],
             [
                 Paragraph(

@@ -46,30 +46,32 @@ export default function Dashboard() {
 
   return (
     <div className="space-y-6">
-      {/* Header Row */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900">Clinical Genetics Dashboard</h1>
-          <p className="text-sm text-slate-500 mt-0.5">
+          <h1 className="text-2xl font-bold text-slate-900 dark:text-white">
+            Clinical Genetics Dashboard
+          </h1>
+          <p className="text-sm text-slate-500 dark:text-slate-400 mt-0.5">
             Pre-conception hereditary risk overview and active patient assessments
           </p>
         </div>
         <Link
           to="/patients?add=1"
-          className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-sm font-semibold shadow-sm transition-colors self-start"
+          className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-iris-500 to-iris-600 hover:from-iris-400 hover:to-iris-500 text-white text-sm font-semibold shadow-md transition-all self-start"
         >
           <Plus className="w-4 h-4" />
           <span>Add New Patient</span>
         </Link>
       </div>
 
-      {/* Prototype Notice Banner */}
-      <div className="rounded-2xl bg-sky-50 border border-sky-200 px-4 py-3 text-xs text-sky-900 flex items-center justify-between gap-3">
+      <div className="rounded-2xl bg-iris-500/10 border border-iris-400/30 px-4 py-3 text-xs text-iris-900 dark:text-wisteria-200 flex items-center justify-between gap-3">
         <span>
           <strong>Educational Decision-Support Prototype:</strong> All displayed patient profiles and
           assessments use synthetic demonstration data stored in local SQLite.
         </span>
-        <span className="shrink-0 font-semibold text-sky-700">Academic MVP</span>
+        <span className="shrink-0 font-semibold text-champagne-600 dark:text-champagne-400">
+          Academic Prototype
+        </span>
       </div>
 
       {/* KPI Cards */}
@@ -104,39 +106,42 @@ export default function Dashboard() {
         />
       </div>
 
-      {/* Chart + Recent Activity */}
+      {/* Animated Chart + Recent Activity */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         <div className="lg:col-span-2 card-medical p-5">
           <div className="flex items-center justify-between mb-4">
             <div>
-              <h2 className="text-base font-bold text-slate-900">Assessment Overview Chart</h2>
-              <p className="text-xs text-slate-500">Live distribution by patient status & assessed condition</p>
+              <h2 className="text-base font-bold text-slate-900 dark:text-white">
+                Assessment Overview Chart
+              </h2>
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                Live distribution by patient status &amp; assessed condition
+              </p>
             </div>
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mt-2">
-            {/* Status Bar Chart */}
             <div className="space-y-3">
-              <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+              <p className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-wisteria-300">
                 Patient Assessment Status
               </p>
               {(stats?.status_breakdown || []).map((item) => {
                 const widthPct = Math.round((item.count / maxStatusCount) * 100);
                 const barColor =
                   item.label === 'Completed'
-                    ? 'bg-emerald-500'
+                    ? 'bg-gradient-to-r from-jade-500 to-jade-400'
                     : item.label === 'Requires Review'
-                    ? 'bg-amber-500'
-                    : 'bg-sky-500';
+                    ? 'bg-gradient-to-r from-champagne-500 to-champagne-400'
+                    : 'bg-gradient-to-r from-iris-500 to-wisteria-400';
                 return (
                   <div key={item.label}>
-                    <div className="flex justify-between text-xs font-medium text-slate-700 mb-1">
+                    <div className="flex justify-between text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
                       <span>{item.label}</span>
-                      <span>{item.count}</span>
+                      <span className="font-mono">{item.count}</span>
                     </div>
-                    <div className="h-2.5 w-full bg-slate-100 rounded-full overflow-hidden">
+                    <div className="h-2.5 w-full bg-slate-100 dark:bg-obsidian-900 rounded-full overflow-hidden">
                       <div
-                        className={`h-full rounded-full ${barColor}`}
+                        className={`h-full rounded-full transition-all duration-700 ${barColor}`}
                         style={{ width: `${widthPct}%` }}
                       />
                     </div>
@@ -145,18 +150,19 @@ export default function Dashboard() {
               })}
             </div>
 
-            {/* Condition Distribution */}
-            <div className="space-y-3">
-              <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+            <div className="space-y-2.5">
+              <p className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-wisteria-300">
                 Conditions Assessed
               </p>
               {(stats?.condition_breakdown || []).map((item) => (
                 <div
                   key={item.label}
-                  className="flex items-center justify-between p-3 rounded-xl bg-slate-50 border border-slate-200/70"
+                  className="flex items-center justify-between p-3 rounded-xl bg-slate-50 dark:bg-obsidian-900/70 border border-slate-200/70 dark:border-wisteria-400/15"
                 >
-                  <span className="text-xs font-semibold text-slate-800">{item.label}</span>
-                  <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-teal-100 text-teal-800">
+                  <span className="text-xs font-semibold text-slate-800 dark:text-white">
+                    {item.label}
+                  </span>
+                  <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-iris-500/15 text-iris-700 dark:text-wisteria-200 border border-iris-400/30">
                     {item.count} case{item.count === 1 ? '' : 's'}
                   </span>
                 </div>
@@ -165,23 +171,26 @@ export default function Dashboard() {
           </div>
         </div>
 
-        {/* Recent Activity */}
         <div className="card-medical p-5">
           <div className="flex items-center gap-2 mb-4">
-            <ClipboardList className="w-4 h-4 text-teal-600" />
-            <h2 className="text-base font-bold text-slate-900">Recent Activity</h2>
+            <ClipboardList className="w-4 h-4 text-jade-500 dark:text-jade-400" />
+            <h2 className="text-base font-bold text-slate-900 dark:text-white">Recent Activity</h2>
           </div>
           <div className="space-y-3 max-h-64 overflow-y-auto pr-1">
             {(stats?.recent_activity || []).map((act) => (
               <div
                 key={act.id}
-                className="p-3 rounded-xl bg-slate-50 border border-slate-200/70 space-y-1"
+                className="p-3 rounded-xl bg-slate-50 dark:bg-obsidian-900/70 border border-slate-200/70 dark:border-wisteria-400/15 space-y-1"
               >
                 <div className="flex items-start justify-between gap-2">
-                  <p className="text-xs font-semibold text-slate-800 leading-snug">{act.title}</p>
+                  <p className="text-xs font-semibold text-slate-800 dark:text-white leading-snug">
+                    {act.title}
+                  </p>
                   <StatusBadge status={act.status} />
                 </div>
-                <p className="text-[11px] text-slate-500 leading-relaxed">{act.detail}</p>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">
+                  {act.detail}
+                </p>
               </div>
             ))}
           </div>
@@ -190,10 +199,12 @@ export default function Dashboard() {
 
       {/* Recent Patients Table */}
       <div className="card-medical overflow-hidden">
-        <div className="p-5 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+        <div className="p-5 border-b border-slate-200 dark:border-wisteria-400/15 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
           <div>
-            <h2 className="text-base font-bold text-slate-900">Recent Patients</h2>
-            <p className="text-xs text-slate-500">Filter by assessment status or search by name / partner</p>
+            <h2 className="text-base font-bold text-slate-900 dark:text-white">Recent Patients</h2>
+            <p className="text-xs text-slate-500 dark:text-slate-400">
+              Filter by assessment status or search by name / partner
+            </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <input
@@ -201,12 +212,12 @@ export default function Dashboard() {
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Filter table..."
-              className="px-3 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/30"
+              className="px-3 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-iris-500/30"
             />
             <select
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value)}
-              className="px-3 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/30"
+              className="px-3 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-iris-500/30"
             >
               <option value="All">All Statuses</option>
               <option value="Completed">Completed</option>

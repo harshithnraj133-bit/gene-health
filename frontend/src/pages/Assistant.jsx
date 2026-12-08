@@ -19,7 +19,7 @@ export default function Assistant() {
     {
       role: 'assistant',
       content:
-        'Welcome to the GeneBridge AI Clinical RAG Assistant.\n\nSelect a patient and ask a question. ChromaDB semantic retrieval is active across 90 verified MedlinePlus Genetics medical chunks with de-identified clinical context (no PII is transmitted to external AI).',
+        'Welcome to the GenHealth Clinical RAG Assistant.\n\nSelect a patient and ask a question. ChromaDB semantic retrieval is active across 90 verified MedlinePlus Genetics medical chunks with de-identified clinical context (no PII is transmitted to external AI).',
       citations: [],
     },
   ]);
@@ -71,16 +71,16 @@ export default function Assistant() {
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900">AI Clinical Assistant</h1>
-          <p className="text-sm text-slate-500 mt-0.5">
-            Evidence-grounded clinical decision-support Q&amp;A with modular RAG architecture
+          <h1 className="text-2xl font-bold text-slate-900 dark:text-white">AI Clinical Assistant</h1>
+          <p className="text-sm text-slate-500 dark:text-slate-400 mt-0.5">
+            Evidence-grounded clinical decision-support Q&amp;A with Live Gemini + ChromaDB RAG
           </p>
         </div>
 
         <select
           value={selectedPatientId}
           onChange={(e) => setSelectedPatientId(e.target.value)}
-          className="px-3.5 py-2 text-sm bg-white border border-slate-200 rounded-xl font-medium"
+          className="px-3.5 py-2 text-sm bg-white dark:bg-obsidian-800 border border-slate-200 dark:border-wisteria-400/25 rounded-xl font-medium"
         >
           <option value="">General Clinical Reference Mode</option>
           {patients.map((p) => (
@@ -92,8 +92,8 @@ export default function Assistant() {
       </div>
 
       {/* Explicit MVP Honesty Banner */}
-      <div className="rounded-2xl bg-amber-50 border border-amber-200 p-4 flex items-start gap-3 text-xs text-amber-900">
-        <Info className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
+      <div className="rounded-2xl bg-iris-500/10 border border-iris-400/30 p-4 flex items-start gap-3 text-xs text-iris-900 dark:text-wisteria-200">
+        <Info className="w-4 h-4 text-iris-500 dark:text-jade-400 shrink-0 mt-0.5" />
         <div>
           <strong>ChromaDB Evidence-Grounded RAG Active:</strong> Semantic retrieval runs against
           verified NIH MedlinePlus Genetics medical chunks with de-identified patient context (no
@@ -116,24 +116,28 @@ export default function Assistant() {
 
         {/* Medical Reference Section */}
         <div className="card-medical p-5 space-y-4 h-fit">
-          <div className="flex items-center gap-2 text-navy-900">
-            <BookOpen className="w-4 h-4 text-teal-600" />
+          <div className="flex items-center gap-2 text-slate-900 dark:text-white">
+            <BookOpen className="w-4 h-4 text-jade-500 dark:text-jade-400" />
             <h2 className="text-sm font-bold">Verified Medical References</h2>
           </div>
           <div className="space-y-3">
             {references.map((ref) => (
               <div
                 key={ref.id}
-                className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-1"
+                className="p-3.5 rounded-xl bg-slate-50 dark:bg-obsidian-900/70 border border-slate-200 dark:border-wisteria-400/15 space-y-1"
               >
-                <span className="inline-block px-2 py-0.5 rounded bg-teal-100 text-teal-800 text-[10px] font-bold">
+                <span className="inline-block px-2 py-0.5 rounded bg-iris-500/15 text-iris-700 dark:text-wisteria-300 font-mono text-[10px] font-bold">
                   {ref.id}
                 </span>
-                <p className="text-xs font-bold text-slate-900 leading-snug">{ref.title}</p>
-                <p className="text-[11px] text-slate-500">
+                <p className="text-xs font-bold text-slate-900 dark:text-white leading-snug">
+                  {ref.title}
+                </p>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400">
                   {ref.source} • {ref.year}
                 </p>
-                <p className="text-xs text-slate-600 leading-relaxed">{ref.summary}</p>
+                <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                  {ref.summary}
+                </p>
               </div>
             ))}
           </div>

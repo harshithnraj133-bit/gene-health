@@ -97,8 +97,10 @@ export default function FamilyTreePage() {
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900">Ancestral Family Genetic Tree</h1>
-          <p className="text-sm text-slate-500 mt-0.5">
+          <h1 className="text-2xl font-bold text-slate-900 dark:text-white">
+            Ancestral Family Genetic Tree
+          </h1>
+          <p className="text-sm text-slate-500 dark:text-slate-400 mt-0.5">
             Interactive three-generation maternal and paternal pedigree visualization
           </p>
         </div>
@@ -107,7 +109,7 @@ export default function FamilyTreePage() {
           <select
             value={selectedPatientId}
             onChange={(e) => setSelectedPatientId(e.target.value)}
-            className="px-3.5 py-2 text-sm bg-white border border-slate-200 rounded-xl font-medium text-slate-800"
+            className="px-3.5 py-2 text-sm bg-white dark:bg-obsidian-800 border border-slate-200 dark:border-wisteria-400/25 rounded-xl font-medium text-slate-800 dark:text-white"
           >
             {patients.map((p) => (
               <option key={p.id} value={p.id}>
@@ -119,7 +121,7 @@ export default function FamilyTreePage() {
           <button
             onClick={openAddModal}
             disabled={!selectedPatientId}
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-sm font-semibold"
+            className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-gradient-to-r from-iris-500 to-iris-600 hover:from-iris-400 hover:to-iris-500 text-white text-sm font-semibold shadow-md"
           >
             <Plus className="w-4 h-4" />
             <span>Add Family Member</span>
@@ -128,8 +130,8 @@ export default function FamilyTreePage() {
       </div>
 
       {/* Clinical Guardrail Banner */}
-      <div className="rounded-2xl bg-amber-50 border border-amber-200 p-4 flex items-start gap-3 text-xs text-amber-900">
-        <Info className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
+      <div className="rounded-2xl bg-champagne-500/10 border border-champagne-400/35 p-4 flex items-start gap-3 text-xs text-amber-900 dark:text-champagne-300">
+        <Info className="w-4 h-4 text-champagne-500 shrink-0 mt-0.5" />
         <div>
           <strong>Clinical Interpretation Rule:</strong> Family medical history visualizes reported
           ancestral context across maternal and paternal lineages, but{' '}
