@@ -1,0 +1,137 @@
+import React, { useEffect, useState } from 'react';
+import { BookOpen, Info } from 'lucide-react';
+import ChatInterface from '../components/ChatInterface';
+import { assistantAPI, patientsAPI } from '../services/api';
+
+const SUGGESTED_QUESTIONS = [
+  'Explain the possible inheritance risk.',
+  'What information is missing?',
+  'What genetic screening options may be relevant?',
+  'Explain the difference between carrier and affected status.',
+];
+
+export default function Assistant() {
+  const [patients, setPatients] = useState([]);
+  const [selectedPatientId, setSelectedPatientId] = useState('');
+  const [references, setReferences] = useState([]);
+  const [messages, setMessages] = useState([
+    {
+      role: 'assistant',
+      content:
+        'Welcome to the GeneBridge AI Clinical Information Assistant (Demonstration Mode).\n\nSelect a patient and choose a suggested question or type your query. Note: No external LLM or live ChromaDB vector database is connected in this MVP; responses are deterministic summaries grounded in curated medical references and the Python inheritance engine.',
+      citations: [],
+    },
+  ]);
+  const [loading, setLoading] = useState(false);
+
+  useEffect(() => {
+    Promise.all([patientsAPI.list(), assistantAPI.getReferences()]).then(([pRes, rRes]) => {
+      const list = pRes.data || [];
+      setPatients(list);
+      if (list.length > 0) setSelectedPatientId(String(list[0].id));
+      setReferences(rRes.data?.references || []);
+    });
+  }, []);
+
+  const handleSend = async (question) => {
+    setMessages((prev) => [...prev, { role: 'user', content: question }]);
+    setLoading(true);
+    try {
+      const res = await assistantAPI.query({
+        patient_id: selectedPatientId ? Number(selectedPatientId) : null,
+        question,
+      });
+      setMessages((prev) => [
+        ...prev,
+        {
+          role: 'assistant',
+          content: res.data.answer,
+          citations: res.data.citations,
+        },
+      ]);
+    } catch {
+      setMessages((prev) => [
+        ...prev,
+        {
+          role: 'assistant',
+          content: 'Unable to retrieve assistant response. Please verify the backend API is running.',
+        },
+      ]);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-bold text-slate-900">AI Clinical Assistant</h1>
+          <p className="text-sm text-slate-500 mt-0.5">
+            Evidence-grounded clinical decision-support Q&amp;A with modular RAG architecture
+          </p>
+        </div>
+
+        <select
+          value={selectedPatientId}
+          onChange={(e) => setSelectedPatientId(e.target.value)}
+          className="px-3.5 py-2 text-sm bg-white border border-slate-200 rounded-xl font-medium"
+        >
+          <option value="">General Clinical Reference Mode</option>
+          {patients.map((p) => (
+            <option key={p.id} value={p.id}>
+              {p.patient_code} — {p.full_name}
+            </option>
+          ))}
+        </select>
+      </div>
+
+      {/* Explicit MVP Honesty Banner */}
+      <div className="rounded-2xl bg-amber-50 border border-amber-200 p-4 flex items-start gap-3 text-xs text-amber-900">
+        <Info className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
+        <div>
+          <strong>Demonstration Mode (Future RAG/LLM Interface):</strong> This assistant currently
+          uses a deterministic backend reference stub (`BaseClinicalAssistant`) with curated ACOG,
+          ACMG, and NCBI GeneReviews citations. External LLM API and ChromaDB retrieval will plug
+          into this exact interface in a future phase without altering genetic calculations.
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <div className="lg:col-span-2">
+          <ChatInterface
+            messages={messages}
+            suggestedQuestions={SUGGESTED_QUESTIONS}
+            onSendMessage={handleSend}
+            loading={loading}
+          />
+        </div>
+
+        {/* Medical Reference Section */}
+        <div className="card-medical p-5 space-y-4 h-fit">
+          <div className="flex items-center gap-2 text-navy-900">
+            <BookOpen className="w-4 h-4 text-teal-600" />
+            <h2 className="text-sm font-bold">Verified Medical References</h2>
+          </div>
+          <div className="space-y-3">
+            {references.map((ref) => (
+              <div
+                key={ref.id}
+                className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-1"
+              >
+                <span className="inline-block px-2 py-0.5 rounded bg-teal-100 text-teal-800 text-[10px] font-bold">
+                  {ref.id}
+                </span>
+                <p className="text-xs font-bold text-slate-900 leading-snug">{ref.title}</p>
+                <p className="text-[11px] text-slate-500">
+                  {ref.source} • {ref.year}
+                </p>
+                <p className="text-xs text-slate-600 leading-relaxed">{ref.summary}</p>
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
