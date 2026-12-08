@@ -1,7 +1,7 @@
-"""Genetic risk calculation and AI assistant routes."""
+"""Genetic risk calculation and ChromaDB RAG clinical assistant routes."""
 
 import json
-from typing import List, Optional
+from typing import Any, Dict, List, Optional
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import desc
 from sqlalchemy.orm import Session
@@ -19,16 +19,22 @@ from schemas.genetics import (
     GeneticCalculationRequest,
     GeneticCalculationResponse,
 )
-from services.assistant_service import CURATED_MEDICAL_REFERENCES, DemoReferenceAssistant
-from services.auth_service import get_current_doctor
+from security.guardrails import sanitize_medical_output, verify_citations
+from services.assistant_service import CURATED_MEDICAL_REFERENCES, RAGClinicalAssistant
+from services.audit_service import record_audit_event
+from services.auth_service import (
+    get_current_actor,
+    get_current_doctor,
+    verify_doctor_patient_consent,
+)
 
 router = APIRouter(tags=["Genetic Risk Engine & Assistant"])
-assistant_service = DemoReferenceAssistant()
+assistant_service = RAGClinicalAssistant()
 
 
 @router.get("/api/genetics/conditions")
-def get_conditions(current_doctor: Doctor = Depends(get_current_doctor)):
-    """Return supported MVP autosomal recessive conditions and future-planned models."""
+def get_conditions(actor: Dict[str, Any] = Depends(get_current_actor)):
+    """Return all supported hereditary conditions across AR, AD, and X-Linked models."""
     return {"conditions": list_supported_conditions()}
 
 
@@ -41,6 +47,7 @@ def run_genetic_calculation(
     """Run the deterministic Python Mendelian inheritance engine and optionally save to SQLite."""
     patient = None
     if payload.patient_id is not None:
+        verify_doctor_patient_consent(db, current_doctor.id, payload.patient_id)
         patient = db.query(Patient).filter(Patient.id == payload.patient_id).first()
         if not patient:
             raise HTTPException(status_code=404, detail="Patient not found.")
@@ -92,6 +99,17 @@ def run_genetic_calculation(
         db.refresh(assessment)
         assessment_id = assessment.id
 
+    record_audit_event(
+        db,
+        actor_role="doctor",
+        actor_id=current_doctor.id,
+        actor_email=current_doctor.email,
+        action="calculate_genetic_risk",
+        resource_type="assessment",
+        resource_id=str(assessment_id or "unsaved"),
+        detail=f"condition:{payload.condition_key} status:{result['calculation_status']}",
+    )
+
     result["assessment_id"] = assessment_id
     result["patient_id"] = payload.patient_id
     return result
@@ -103,20 +121,21 @@ def list_assessments(
     db: Session = Depends(get_db),
     current_doctor: Doctor = Depends(get_current_doctor),
 ):
-    """List saved genetic risk assessments."""
+    """List saved genetic risk assessments for consented patients."""
     query = db.query(Assessment)
     if patient_id is not None:
+        verify_doctor_patient_consent(db, current_doctor.id, patient_id)
         query = query.filter(Assessment.patient_id == patient_id)
     return query.order_by(desc(Assessment.created_at)).all()
 
 
 @router.get("/api/assistant/references")
-def get_assistant_references(current_doctor: Doctor = Depends(get_current_doctor)):
-    """Return curated clinical guideline references for the AI assistant sidebar."""
+def get_assistant_references(actor: Dict[str, Any] = Depends(get_current_actor)):
+    """Return verified public medical references for the AI assistant sidebar."""
     return {
         "references": CURATED_MEDICAL_REFERENCES,
-        "is_demo_mode": True,
-        "rag_backend": "curated_reference_stub (ChromaDB + LLM integration planned)",
+        "is_demo_mode": False,
+        "rag_backend": "ChromaDB Semantic Retrieval (all-MiniLM-L6-v2)",
     }
 
 
@@ -124,15 +143,21 @@ def get_assistant_references(current_doctor: Doctor = Depends(get_current_doctor
 def query_assistant(
     payload: AssistantQueryRequest,
     db: Session = Depends(get_db),
-    current_doctor: Doctor = Depends(get_current_doctor),
+    actor: Dict[str, Any] = Depends(get_current_actor),
 ):
-    """Demonstration clinical assistant endpoint using modular RAG/LLM interface."""
+    """Evidence-based RAG clinical assistant endpoint with PII stripping and citation guardrails."""
     patient = None
     family_members = []
     latest_assessment = None
 
-    if payload.patient_id is not None:
-        patient = db.query(Patient).filter(Patient.id == payload.patient_id).first()
+    effective_patient_id = payload.patient_id
+    if actor["role"] == "patient":
+        effective_patient_id = actor["patient_id"]
+    elif effective_patient_id is not None:
+        verify_doctor_patient_consent(db, actor["id"], effective_patient_id)
+
+    if effective_patient_id is not None:
+        patient = db.query(Patient).filter(Patient.id == effective_patient_id).first()
         if not patient:
             raise HTTPException(status_code=404, detail="Patient not found.")
         family_members = (
@@ -145,9 +170,22 @@ def query_assistant(
             .first()
         )
 
-    return assistant_service.answer_question(
+    res = assistant_service.answer_question(
         question=payload.question,
         patient=patient,
         family_members=family_members,
         latest_assessment=latest_assessment,
     )
+    res["answer"] = sanitize_medical_output(res["answer"])
+    res["citations"] = verify_citations(res["citations"])
+
+    record_audit_event(
+        db,
+        actor_role=actor["role"],
+        actor_id=actor["id"],
+        actor_email=actor["email"],
+        action="rag_assistant_query",
+        resource_type="assistant",
+        resource_id=str(effective_patient_id or "general"),
+    )
+    return res

@@ -1,67 +1,84 @@
-"""Modular Clinical AI Assistant service (MVP demonstration stub + future RAG/LLM interface).
+"""Clinical AI Assistant service with Phase 4 ChromaDB RAG + configurable Gemini LLM.
 
-Designed so an external LLM (e.g., Gemini API) + ChromaDB vector store can be
-plugged into `BaseClinicalAssistant` without changing the FastAPI endpoint contract.
+Preserves `BaseClinicalAssistant` and returns verifiable ChromaDB citations.
+Never sends identifiable patient PII/PHI to external AI services.
+When GEMINI_API_KEY is unset, runs real ChromaDB retrieval + deterministic
+evidence synthesis without pretending an external LLM is connected.
 """
 
+import os
 from abc import ABC, abstractmethod
 from typing import Any, Dict, List, Optional
 
 from models.assessment import Assessment
 from models.family_member import FamilyMember
 from models.patient import Patient
+from rag.prompts import build_deidentified_patient_context, build_rag_prompt
+from rag.retriever import retrieve_evidence
 
 
 CURATED_MEDICAL_REFERENCES: List[Dict[str, str]] = [
     {
-        "id": "REF-ACOG-691",
-        "title": "Carrier Screening for Genetic Conditions (Committee Opinion No. 691)",
-        "source": "American College of Obstetricians and Gynecologists (ACOG)",
-        "year": "2017 (Reaffirmed 2023)",
-        "summary": (
-            "Recommends offering carrier screening for conditions including cystic fibrosis and "
-            "hemoglobinopathies, emphasizing pre-test counseling, partner testing, and residual risk."
-        ),
-        "url": "https://www.acog.org/clinical/clinical-guidance/committee-opinion/articles/2017/03/carrier-screening-for-genetic-conditions",
+        "id": "MP-BETA-THAL",
+        "title": "MedlinePlus Genetics: Beta thalassemia",
+        "source": "U.S. National Library of Medicine (NIH)",
+        "year": "2024",
+        "summary": "Public-domain summary of HBB autosomal recessive beta-thalassemia, carrier state, and genetic inheritance.",
+        "url": "https://medlineplus.gov/genetics/condition/beta-thalassemia/",
+    },
+    {
+        "id": "MP-SICKLE-CELL",
+        "title": "MedlinePlus Genetics: Sickle cell disease",
+        "source": "U.S. National Library of Medicine (NIH)",
+        "year": "2024",
+        "summary": "Public-domain summary of HBB sickle cell disease vs. sickle cell trait (HbAS) carrier status.",
+        "url": "https://medlineplus.gov/genetics/condition/sickle-cell-disease/",
+    },
+    {
+        "id": "MP-CYSTIC-FIBROSIS",
+        "title": "MedlinePlus Genetics: Cystic fibrosis",
+        "source": "U.S. National Library of Medicine (NIH)",
+        "year": "2024",
+        "summary": "Public-domain summary of CFTR autosomal recessive inheritance and carrier screening considerations.",
+        "url": "https://medlineplus.gov/genetics/condition/cystic-fibrosis/",
+    },
+    {
+        "id": "MP-HUNTINGTON",
+        "title": "MedlinePlus Genetics: Huntington disease",
+        "source": "U.S. National Library of Medicine (NIH)",
+        "year": "2024",
+        "summary": "Public-domain summary of HTT autosomal dominant CAG repeat expansion inheritance.",
+        "url": "https://medlineplus.gov/genetics/condition/huntington-disease/",
+    },
+    {
+        "id": "MP-HEMOPHILIA-A",
+        "title": "MedlinePlus Genetics: Hemophilia",
+        "source": "U.S. National Library of Medicine (NIH)",
+        "year": "2024",
+        "summary": "Public-domain summary of F8 X-linked recessive inheritance and female carrier considerations.",
+        "url": "https://medlineplus.gov/genetics/condition/hemophilia/",
+    },
+    {
+        "id": "MP-DMD",
+        "title": "MedlinePlus Genetics: Duchenne and Becker muscular dystrophy",
+        "source": "U.S. National Library of Medicine (NIH)",
+        "year": "2024",
+        "summary": "Public-domain summary of DMD X-linked recessive inheritance, carrier testing, and diagnostic considerations.",
+        "url": "https://medlineplus.gov/genetics/condition/duchenne-and-becker-muscular-dystrophy/",
     },
     {
         "id": "REF-ACMG-2021",
         "title": "Screening for Autosomal Recessive and X-Linked Conditions During Pregnancy and Preconception",
         "source": "American College of Medical Genetics and Genomics (ACMG)",
         "year": "2021",
-        "summary": (
-            "Establishes tiered carrier screening guidance and highlights that family history alone "
-            "does not replace molecular carrier screening for autosomal recessive conditions."
-        ),
+        "summary": "Establishes tiered carrier screening guidance and distinguishes pre-conception screening from prenatal diagnostic testing.",
         "url": "https://www.gimjournal.org/article/S1098-3600(21)05079-4/fulltext",
-    },
-    {
-        "id": "REF-GENEREVIEWS-HBB",
-        "title": "Beta-Thalassemia & Sickle Cell Disease — GeneReviews Clinical Summaries",
-        "source": "NCBI GeneReviews / NIH",
-        "year": "2024",
-        "summary": (
-            "Details HBB autosomal recessive inheritance (25% affected, 50% carrier, 25% non-carrier "
-            "per pregnancy when both parents are heterozygous carriers) and CBC/HPLC/molecular workup."
-        ),
-        "url": "https://www.ncbi.nlm.nih.gov/books/NBK1426/",
-    },
-    {
-        "id": "REF-GENEREVIEWS-CFTR",
-        "title": "Cystic Fibrosis — GeneReviews Clinical Summary",
-        "source": "NCBI GeneReviews / NIH",
-        "year": "2024",
-        "summary": (
-            "Describes CFTR autosomal recessive transmission, variant panel limitations, and "
-            "residual carrier risk interpretation."
-        ),
-        "url": "https://www.ncbi.nlm.nih.gov/books/NBK1250/",
     },
 ]
 
 
 class BaseClinicalAssistant(ABC):
-    """Abstract interface for future ChromaDB + LLM RAG clinical assistants."""
+    """Abstract interface for ChromaDB + LLM RAG clinical assistants."""
 
     @abstractmethod
     def answer_question(
@@ -74,8 +91,87 @@ class BaseClinicalAssistant(ABC):
         """Return a structured, citation-backed clinical decision-support answer."""
 
 
-class DemoReferenceAssistant(BaseClinicalAssistant):
-    """Deterministic, reference-grounded MVP demonstration assistant (no external LLM calls)."""
+class RAGClinicalAssistant(BaseClinicalAssistant):
+    """Evidence-based ChromaDB RAG assistant with configurable Gemini API generation."""
+
+    def _synthesize_evidence_response(
+        self,
+        question: str,
+        ctx: Dict[str, Any],
+        chunks: List[Dict[str, Any]],
+    ) -> str:
+        q_lower = question.lower()
+        sections: List[str] = []
+
+        engine = ctx.get("engine_assessment")
+        if "missing" in q_lower or "incomplete" in q_lower or "gap" in q_lower:
+            gaps: List[str] = []
+            if (ctx.get("patient_carrier_status") or "").lower() == "unknown":
+                gaps.append("- Primary patient confirmed genetic/carrier test status is **Unknown**.")
+            if (ctx.get("partner_carrier_status") or "").lower() == "unknown":
+                gaps.append("- Partner confirmed genetic/carrier test status is **Unknown**.")
+            if ctx.get("unknown_status_note"):
+                gaps.append(f"- Documented gap: {ctx['unknown_status_note']}")
+            if ctx.get("unknown_relative_relationships"):
+                rels = ", ".join(ctx["unknown_relative_relationships"][:6])
+                gaps.append(f"- Family tree nodes marked Unknown: {rels}.")
+            if engine and engine.get("missing_information"):
+                gaps.append(f"- Assessment engine flag: {engine['missing_information']}")
+            if not gaps:
+                gaps.append("- Core parental test statuses are present for the selected primary condition.")
+            sections.append("### Missing Genetic Information Check\n" + "\n".join(gaps))
+        elif engine:
+            if engine.get("affected_probability") is not None:
+                sections.append(
+                    f"### Deterministic Inheritance Summary ({engine['condition_name']} — {engine['inheritance_pattern']})\n"
+                    f"- **Recorded Genotypes:** Maternal `{engine['mother_genotype']}` × Paternal `{engine['father_genotype']}`\n"
+                    f"- **Affected Probability:** {engine['affected_probability']:g}% per pregnancy\n"
+                    f"- **Carrier Probability:** {engine['carrier_probability']:g}% per pregnancy\n"
+                    f"- **Unaffected Non-Carrier Probability:** {engine['unaffected_non_carrier_probability']:g}% per pregnancy\n"
+                    f"*(Values computed by the Python Mendelian engine; probabilities apply independently to each pregnancy.)*"
+                )
+            else:
+                sections.append(
+                    f"### Assessment Status ({engine['condition_name']})\n"
+                    f"Status: **{engine['status']}**. {engine.get('missing_information') or 'Confirmed parental testing is required before numeric risk calculation.'}"
+                )
+
+        if chunks:
+            excerpt_lines = []
+            for c in chunks[:3]:
+                raw_text = c["text"]
+                body = raw_text.split("] ", 1)[1] if "] " in raw_text else raw_text
+                excerpt_lines.append(
+                    f"- **[{c['chunk_id']}] ({c['disease']} — {c['section_heading']}):** {body[:420]}"
+                )
+            sections.append("### Retrieved Medical Evidence (ChromaDB)\n" + "\n".join(excerpt_lines))
+
+        sections.append(
+            "### Screening Stage & Clinical Review Reminder\n"
+            "- **Pre-conception carrier screening** assesses partners prior to pregnancy; **prenatal screening** estimates fetal risk during pregnancy; **prenatal diagnostic testing** (e.g., CVS or amniocentesis) confirms fetal genotype.\n"
+            "- Family history alone does not confirm carrier status. All outputs require qualified clinical review."
+        )
+        return "\n\n".join(sections)
+
+    def _generate_with_gemini(self, prompt: str, retrieved_chunks: List[Dict[str, Any]]) -> Optional[str]:
+        api_key = os.environ.get("GEMINI_API_KEY", "").strip()
+        if not api_key:
+            return None
+        try:
+            from google import genai
+
+            client = genai.Client(api_key=api_key)
+            model_name = os.environ.get("GEMINI_MODEL", "gemini-2.5-flash")
+            response = client.models.generate_content(model=model_name, contents=prompt)
+            text = (getattr(response, "text", None) or "").strip()
+            if not text:
+                return None
+            valid_ids = [c["chunk_id"] for c in retrieved_chunks]
+            if valid_ids and not any(cid in text for cid in valid_ids):
+                text += "\n\nGrounded References: " + ", ".join(f"[{cid}]" for cid in valid_ids[:3])
+            return text
+        except Exception:
+            return None
 
     def answer_question(
         self,
@@ -84,123 +180,96 @@ class DemoReferenceAssistant(BaseClinicalAssistant):
         family_members: List[FamilyMember],
         latest_assessment: Optional[Assessment],
     ) -> Dict[str, Any]:
-        q_lower = question.lower()
         context_label = (
-            f"{patient.full_name} ({patient.patient_code}) & Partner {patient.partner_name or 'N/A'}"
+            f"De-identified clinical context for {patient.patient_code} (PII stripped before AI processing)"
             if patient
             else "General Clinical Reference Mode (No Patient Selected)"
         )
+        deidentified_ctx = build_deidentified_patient_context(
+            patient=patient,
+            family_members=family_members,
+            latest_assessment=latest_assessment,
+        )
 
-        unknown_members = [m for m in family_members if m.genetic_status == "unknown"]
-        citations = [CURATED_MEDICAL_REFERENCES[0], CURATED_MEDICAL_REFERENCES[1]]
+        patient_cond = patient.primary_condition_interest if patient else None
+        retrieval = retrieve_evidence(question=question, patient_condition=patient_cond, top_k=4)
+        chunks = retrieval["chunks"]
 
-        if "missing" in q_lower or "incomplete" in q_lower or "gap" in q_lower:
-            missing_lines: List[str] = []
-            if patient:
-                if (patient.carrier_status or "").lower() == "unknown":
-                    missing_lines.append(f"- Patient ({patient.full_name}) confirmed carrier/genetic test status is Unknown.")
-                if (patient.partner_carrier_status or "").lower() == "unknown":
-                    missing_lines.append(
-                        f"- Partner ({patient.partner_name or 'Partner'}) confirmed carrier/genetic test status is Unknown."
-                    )
-                if patient.unknown_genetic_status:
-                    missing_lines.append(f"- Documented unknown status note: {patient.unknown_genetic_status}")
-                if unknown_members:
-                    names = ", ".join(f"{m.name} ({m.relationship_type})" for m in unknown_members[:5])
-                    missing_lines.append(f"- Family tree members with Unknown status ({len(unknown_members)}): {names}.")
-                if latest_assessment and latest_assessment.missing_information:
-                    missing_lines.append(f"- Latest assessment flag: {latest_assessment.missing_information}")
-
-            if not missing_lines:
-                missing_lines.append(
-                    "- Core parental carrier statuses are recorded for the primary condition, though "
-                    "expanded multi-condition carrier panels or extended relatives may still have unknown status."
-                )
-
-            answer = (
-                "### Missing Genetic Information Review (Demonstration Reference Output)\n\n"
-                + "\n".join(missing_lines)
-                + "\n\n**Important Clinical Principle:** Family history alone cannot be used to infer or "
-                "confirm carrier status. If either biological parent has an `Unknown` status, numeric "
-                "Mendelian probabilities must not be calculated until confirmatory laboratory testing is completed."
-            )
-            citations = [CURATED_MEDICAL_REFERENCES[1], CURATED_MEDICAL_REFERENCES[0]]
-
-        elif "difference" in q_lower or "carrier" in q_lower and "affected" in q_lower:
-            answer = (
-                "### Carrier vs. Affected Status (Autosomal Recessive Conditions)\n\n"
-                "- **Unaffected Carrier (Heterozygous, `Aa`):** Carries one pathogenic variant and one typical "
-                "allele. Carriers generally do not manifest the autosomal recessive disease itself (though mild "
-                "hematologic findings like microcytosis can occur in beta-thalassemia trait), but can pass "
-                "the variant to offspring.\n"
-                "- **Affected (Homozygous or Compound Heterozygous, `aa`):** Carries two pathogenic variants "
-                "(one inherited from each biological parent) and typically exhibits clinical manifestations of the condition.\n"
-                "- **Unaffected Non-Carrier (`AA`):** Carries two typical alleles and does not transmit the pathogenic variant.\n\n"
-                "Confirmation requires validated laboratory testing rather than family history inference."
-            )
-            citations = [CURATED_MEDICAL_REFERENCES[2], CURATED_MEDICAL_REFERENCES[3]]
-
-        elif "screen" in q_lower or "test" in q_lower or "option" in q_lower:
-            cond = (
-                latest_assessment.condition_name
-                if latest_assessment
-                else (patient.primary_condition_interest.replace("_", " ").title() if patient else "Autosomal Recessive Conditions")
-            )
-            answer = (
-                f"### Relevant Pre-Conception Screening Options ({cond})\n\n"
-                "For clinician review (subject to patient history and clinical judgment):\n"
-                "1. **Targeted Carrier Screening / Sequencing:** Confirm both biological partners' status "
-                "for the condition of concern (e.g., CBC + Hemoglobin HPLC/electrophoresis + *HBB* genotyping "
-                "for hemoglobinopathies; pan-ethnic or expanded *CFTR* panel for cystic fibrosis).\n"
-                "2. **Partner Cascade Testing:** If one partner is an identified carrier, prioritize testing the "
-                "other partner before estimating reproductive risk.\n"
-                "3. **Pre-Conception Genetic Counseling:** Discuss residual risk, reproductive options, and "
-                "distinguish pre-conception carrier screening from prenatal diagnostic testing."
-            )
-            citations = [CURATED_MEDICAL_REFERENCES[0], CURATED_MEDICAL_REFERENCES[2], CURATED_MEDICAL_REFERENCES[3]]
-
-        else:
-            # Default: explain possible inheritance risk grounded in actual patient assessment
-            if latest_assessment and latest_assessment.affected_probability is not None:
-                answer = (
-                    f"### Inheritance Risk Explanation — {latest_assessment.condition_name}\n\n"
-                    f"**Recorded Parental Genotypes:** Mother `{latest_assessment.mother_genotype}`, "
-                    f"Father `{latest_assessment.father_genotype}` ({latest_assessment.inheritance_pattern}).\n\n"
-                    f"- **Affected (`aa`):** {latest_assessment.affected_probability:g}% per pregnancy\n"
-                    f"- **Unaffected Carrier (`Aa`):** {latest_assessment.carrier_probability:g}% per pregnancy\n"
-                    f"- **Unaffected Non-Carrier (`AA`):** {latest_assessment.unaffected_non_carrier_probability:g}% per pregnancy\n\n"
-                    "**Key Counseling Points:**\n"
-                    "- These probabilities apply **independently to each pregnancy** under a single-gene Mendelian model.\n"
-                    "- These values come directly from the deterministic Python inheritance engine, not generative AI."
-                )
-            elif latest_assessment:
-                answer = (
-                    f"### Inheritance Risk Status — {latest_assessment.condition_name}\n\n"
-                    f"Current status is **{latest_assessment.status}** because required parental genetic "
-                    f"information is incomplete:\n- {latest_assessment.missing_information or 'Parental testing pending.'}\n\n"
-                    "No numeric probabilities are displayed until both biological parents have confirmed test results."
+        if retrieval["insufficient_evidence"]:
+            reason = retrieval["reason"]
+            if reason == "out_of_domain":
+                msg = (
+                    "This question appears outside GeneBridge AI's hereditary genetics & pre-conception "
+                    "clinical decision-support scope. Please ask about supported hereditary disorders, "
+                    "inheritance patterns, carrier status, missing genetic information, or screening options."
                 )
             else:
-                answer = (
-                    "### Inheritance Risk Overview (Demonstration Mode)\n\n"
-                    "Select a patient with a completed genetic risk calculation to review condition-specific "
-                    "Mendelian probabilities. In autosomal recessive inheritance, when both biological parents "
-                    "are confirmed heterozygous carriers (`Aa` × `Aa`), each pregnancy independently has a "
-                    "25% probability of being affected (`aa`), 50% probability of being a carrier (`Aa`), and "
-                    "25% probability of being an unaffected non-carrier (`AA`)."
+                msg = (
+                    "Insufficient verified medical evidence was retrieved from the knowledge base to "
+                    "answer this question safely. Please consult a qualified clinical geneticist or "
+                    "narrow your query to the supported hereditary conditions."
                 )
-            citations = [CURATED_MEDICAL_REFERENCES[2], CURATED_MEDICAL_REFERENCES[1]]
+            return {
+                "answer": msg,
+                "patient_context_used": context_label,
+                "citations": [],
+                "is_demo_mode": False,
+                "llm_connected": bool(os.environ.get("GEMINI_API_KEY", "").strip()),
+                "rag_backend": "ChromaDB Semantic Retrieval (Insufficient Evidence Guardrail Triggered)",
+                "clinical_notice": (
+                    "Educational decision-support prototype. No PII transmitted. Outputs subject to clinical review."
+                ),
+            }
+
+        prompt = build_rag_prompt(
+            question=question,
+            deidentified_context=deidentified_ctx,
+            retrieved_chunks=chunks,
+        )
+        llm_answer = self._generate_with_gemini(prompt, chunks)
+        llm_connected = llm_answer is not None
+
+        final_answer = (
+            llm_answer
+            if llm_answer is not None
+            else self._synthesize_evidence_response(question, deidentified_ctx, chunks)
+        )
+
+        citations = []
+        seen_ids = set()
+        for c in chunks:
+            cid = c["chunk_id"]
+            if cid not in seen_ids:
+                seen_ids.add(cid)
+                citations.append(
+                    {
+                        "id": cid,
+                        "title": f"{c['source_title']} — {c['section_heading']}",
+                        "source": c["disease"],
+                        "year": "Public Domain (NIH/NLM)",
+                        "summary": c["text"][:220] + "...",
+                        "url": c["source_url"],
+                    }
+                )
+
+        backend_label = (
+            "ChromaDB Vector Retrieval + Gemini API Generation"
+            if llm_connected
+            else "ChromaDB Semantic Retrieval + Evidence Synthesis Fallback (Set GEMINI_API_KEY for live LLM generation)"
+        )
 
         return {
-            "answer": answer,
+            "answer": final_answer,
             "patient_context_used": context_label,
             "citations": citations,
-            "is_demo_mode": True,
-            "llm_connected": False,
-            "rag_backend": "curated_reference_stub (ChromaDB + LLM integration planned)",
+            "is_demo_mode": not llm_connected,
+            "llm_connected": llm_connected,
+            "rag_backend": backend_label,
             "clinical_notice": (
-                "DEMONSTRATION ASSISTANT: No external LLM or live ChromaDB vector search is connected in "
-                "this MVP. Responses are deterministic summaries grounded in curated medical references "
-                "and the Python inheritance engine. Not a substitute for clinical judgment."
+                "Educational decision-support prototype. Identifiable patient data is stripped prior to AI "
+                "processing. Genetic probabilities come solely from the Python inheritance engine."
             ),
         }
+
+
+DemoReferenceAssistant = RAGClinicalAssistant

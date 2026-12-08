@@ -29,6 +29,8 @@ export default function Sidebar({ isOpen, onClose }) {
   const handleLogout = () => {
     localStorage.removeItem('genebridge_token');
     localStorage.removeItem('genebridge_doctor');
+    localStorage.removeItem('genebridge_role');
+    localStorage.removeItem('genebridge_patient_account');
     navigate('/login');
   };
 

@@ -1,13 +1,27 @@
-import React, { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
-import { AlertCircle, Dna, KeyRound, Lock, Mail, Sparkles } from 'lucide-react';
-import { authAPI } from '../services/api';
+import React, { useEffect, useState } from 'react';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import {
+  AlertCircle,
+  Dna,
+  KeyRound,
+  Lock,
+  Mail,
+  Sparkles,
+  Stethoscope,
+  UserCheck,
+} from 'lucide-react';
+import { authAPI, patientPortalAPI } from '../services/api';
 
 export default function Login() {
+  const [searchParams] = useSearchParams();
+  const [portalRole, setPortalRole] = useState(
+    searchParams.get('role') === 'patient' ? 'patient' : 'doctor'
+  );
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
+  const [demoEnabled, setDemoEnabled] = useState(true);
 
   const [showForgot, setShowForgot] = useState(false);
   const [forgotEmail, setForgotEmail] = useState('');
@@ -15,14 +29,32 @@ export default function Login() {
 
   const navigate = useNavigate();
 
-  const performLogin = async (loginEmail, loginPassword) => {
+  useEffect(() => {
+    authAPI
+      .config()
+      .then((res) => setDemoEnabled(Boolean(res.data?.demo_auth_enabled)))
+      .catch(() => {});
+  }, []);
+
+  const performLogin = async (loginEmail, loginPassword, role = portalRole) => {
     setError('');
     setLoading(true);
     try {
-      const res = await authAPI.login({ email: loginEmail, password: loginPassword });
-      localStorage.setItem('genebridge_token', res.data.access_token);
-      localStorage.setItem('genebridge_doctor', JSON.stringify(res.data.doctor));
-      navigate('/');
+      if (role === 'patient') {
+        const res = await patientPortalAPI.login({ email: loginEmail, password: loginPassword });
+        localStorage.setItem('genebridge_token', res.data.access_token);
+        localStorage.setItem('genebridge_role', 'patient');
+        localStorage.setItem('genebridge_patient_account', JSON.stringify(res.data.account));
+        localStorage.removeItem('genebridge_doctor');
+        navigate('/patient-portal');
+      } else {
+        const res = await authAPI.login({ email: loginEmail, password: loginPassword });
+        localStorage.setItem('genebridge_token', res.data.access_token);
+        localStorage.setItem('genebridge_role', 'doctor');
+        localStorage.setItem('genebridge_doctor', JSON.stringify(res.data.doctor));
+        localStorage.removeItem('genebridge_patient_account');
+        navigate('/');
+      }
     } catch (err) {
       setError(err.response?.data?.detail || 'Login failed. Please verify your credentials.');
     } finally {
@@ -32,13 +64,19 @@ export default function Login() {
 
   const handleSubmit = (e) => {
     e.preventDefault();
-    performLogin(email, password);
+    performLogin(email, password, portalRole);
   };
 
   const handleDemoLogin = () => {
-    setEmail('dr.sharma@genebridge.demo');
-    setPassword('GeneBridge2026!');
-    performLogin('dr.sharma@genebridge.demo', 'GeneBridge2026!');
+    if (portalRole === 'patient') {
+      setEmail('priya.nair@patient.demo');
+      setPassword('PatientDemo2026!');
+      performLogin('priya.nair@patient.demo', 'PatientDemo2026!', 'patient');
+    } else {
+      setEmail('dr.sharma@genebridge.demo');
+      setPassword('GeneBridge2026!');
+      performLogin('dr.sharma@genebridge.demo', 'GeneBridge2026!', 'doctor');
+    }
   };
 
   const handleForgotSubmit = async (e) => {
@@ -57,49 +95,113 @@ export default function Login() {
         {/* Left Clinical Branding Panel */}
         <div className="bg-navy-900 text-white p-8 flex flex-col justify-between">
           <div>
-            <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-xl bg-teal-500/20 border border-teal-400/40 flex items-center justify-center text-teal-400">
-                <Dna className="w-6 h-6" />
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-xl bg-teal-500/20 border border-teal-400/40 flex items-center justify-center text-teal-400">
+                  <Dna className="w-6 h-6" />
+                </div>
+                <div>
+                  <h1 className="text-xl font-bold tracking-tight">GeneBridge AI</h1>
+                  <p className="text-xs text-teal-300">Ancestral Genetic Risk &amp; CDS</p>
+                </div>
               </div>
-              <div>
-                <h1 className="text-xl font-bold tracking-tight">GeneBridge AI</h1>
-                <p className="text-xs text-teal-300">Ancestral Genetic Risk & CDS</p>
-              </div>
+              <Link to="/welcome" className="text-xs text-teal-300 hover:underline">
+                Platform Overview →
+              </Link>
             </div>
 
             <h2 className="mt-8 text-2xl font-bold leading-snug">
-              AI-Powered Pre-Conception & Ancestral Genetic Decision Support
+              AI-Powered Pre-Conception &amp; Ancestral Genetic Decision Support
             </h2>
             <p className="mt-3 text-sm text-slate-300 leading-relaxed">
-              Manage couples&apos; genetic records, visualize three-generation maternal and paternal
-              family trees, run validated Mendelian risk calculations, and generate clinical
-              summary reports.
+              Dual-portal platform with validated AR/AD/X-Linked Mendelian engines, interactive
+              React Flow pedigrees, ChromaDB medical RAG, and consent-controlled access.
             </p>
           </div>
 
-          <div className="mt-8 rounded-2xl bg-navy-800 border border-slate-700 p-4 space-y-2">
-            <p className="text-xs font-bold uppercase tracking-wider text-teal-300">
-              Seeded Demo Doctor Account
-            </p>
-            <p className="text-xs text-slate-200">
-              Email: <span className="font-mono text-teal-200">dr.sharma@genebridge.demo</span>
-            </p>
-            <p className="text-xs text-slate-200">
-              Password: <span className="font-mono text-teal-200">GeneBridge2026!</span>
-            </p>
-            <p className="text-[11px] text-slate-400 pt-1">
-              Academic prototype authentication only. Do not enter real patient identifiers.
-            </p>
-          </div>
+          {demoEnabled ? (
+            <div className="mt-8 rounded-2xl bg-navy-800 border border-slate-700 p-4 space-y-2">
+              <p className="text-xs font-bold uppercase tracking-wider text-teal-300">
+                {portalRole === 'patient'
+                  ? 'Seeded Demo Patient Account'
+                  : 'Seeded Demo Doctor Account'}
+              </p>
+              {portalRole === 'patient' ? (
+                <>
+                  <p className="text-xs text-slate-200">
+                    Email: <span className="font-mono text-teal-200">priya.nair@patient.demo</span>
+                  </p>
+                  <p className="text-xs text-slate-200">
+                    Password: <span className="font-mono text-teal-200">PatientDemo2026!</span>
+                  </p>
+                </>
+              ) : (
+                <>
+                  <p className="text-xs text-slate-200">
+                    Email: <span className="font-mono text-teal-200">dr.sharma@genebridge.demo</span>
+                  </p>
+                  <p className="text-xs text-slate-200">
+                    Password: <span className="font-mono text-teal-200">GeneBridge2026!</span>
+                  </p>
+                </>
+              )}
+              <p className="text-[11px] text-slate-400 pt-1">
+                Synthetic academic prototype only. Do not enter real patient identifiers.
+              </p>
+            </div>
+          ) : (
+            <div className="mt-8 rounded-2xl bg-navy-800 border border-slate-700 p-4 text-xs text-slate-300">
+              Production mode active: demo credentials are disabled. Please sign in with your
+              registered account.
+            </div>
+          )}
         </div>
 
         {/* Right Form Panel */}
         <div className="p-8 flex flex-col justify-center">
           {!showForgot ? (
             <>
-              <h3 className="text-xl font-bold text-slate-900">Doctor Sign In</h3>
+              {/* Role Switcher */}
+              <div className="grid grid-cols-2 gap-2 p-1 rounded-xl bg-slate-100 mb-5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPortalRole('doctor');
+                    setError('');
+                  }}
+                  className={`py-2 px-3 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors ${
+                    portalRole === 'doctor'
+                      ? 'bg-navy-900 text-white shadow-sm'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  <Stethoscope className="w-3.5 h-3.5" />
+                  <span>Doctor Portal</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPortalRole('patient');
+                    setError('');
+                  }}
+                  className={`py-2 px-3 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors ${
+                    portalRole === 'patient'
+                      ? 'bg-teal-600 text-white shadow-sm'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  <UserCheck className="w-3.5 h-3.5" />
+                  <span>Patient Portal</span>
+                </button>
+              </div>
+
+              <h3 className="text-xl font-bold text-slate-900">
+                {portalRole === 'patient' ? 'Patient Sign In' : 'Doctor Sign In'}
+              </h3>
               <p className="text-sm text-slate-500 mt-1">
-                Access the clinician portal to review patient assessments.
+                {portalRole === 'patient'
+                  ? 'View your pedigree, consent settings, and clinician-reviewed results.'
+                  : 'Access the clinician portal to review consented patient assessments.'}
               </p>
 
               {error && (
@@ -109,15 +211,21 @@ export default function Login() {
                 </div>
               )}
 
-              <button
-                type="button"
-                onClick={handleDemoLogin}
-                disabled={loading}
-                className="mt-5 w-full py-2.5 px-4 rounded-xl bg-teal-50 hover:bg-teal-100 text-teal-800 border border-teal-200 text-sm font-semibold flex items-center justify-center gap-2 transition-colors"
-              >
-                <Sparkles className="w-4 h-4 text-teal-600" />
-                <span>One-Click Demo Doctor Login</span>
-              </button>
+              {demoEnabled && (
+                <button
+                  type="button"
+                  onClick={handleDemoLogin}
+                  disabled={loading}
+                  className="mt-5 w-full py-2.5 px-4 rounded-xl bg-teal-50 hover:bg-teal-100 text-teal-800 border border-teal-200 text-sm font-semibold flex items-center justify-center gap-2 transition-colors"
+                >
+                  <Sparkles className="w-4 h-4 text-teal-600" />
+                  <span>
+                    {portalRole === 'patient'
+                      ? 'One-Click Demo Patient Login'
+                      : 'One-Click Demo Doctor Login'}
+                  </span>
+                </button>
+              )}
 
               <div className="my-5 flex items-center gap-3 text-xs text-slate-400">
                 <div className="flex-1 h-px bg-slate-200" />
@@ -127,9 +235,7 @@ export default function Login() {
 
               <form onSubmit={handleSubmit} className="space-y-4">
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    Clinician Email
-                  </label>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">Email</label>
                   <div className="relative">
                     <Mail className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
                     <input
@@ -137,7 +243,11 @@ export default function Login() {
                       required
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}
-                      placeholder="dr.sharma@genebridge.demo"
+                      placeholder={
+                        portalRole === 'patient'
+                          ? 'priya.nair@patient.demo'
+                          : 'dr.sharma@genebridge.demo'
+                      }
                       className="w-full pl-9 pr-3 py-2.5 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-teal-500/30 focus:border-teal-500"
                     />
                   </div>
@@ -171,8 +281,11 @@ export default function Login() {
                   >
                     Forgot password?
                   </button>
-                  <Link to="/register" className="text-sky-600 hover:underline font-medium">
-                    Register clinician account
+                  <Link
+                    to={`/register?role=${portalRole}`}
+                    className="text-sky-600 hover:underline font-medium"
+                  >
+                    Register {portalRole} account
                   </Link>
                 </div>
 
@@ -191,7 +304,7 @@ export default function Login() {
                 <KeyRound className="w-5 h-5 text-teal-600" /> Reset Password (MVP)
               </h3>
               <p className="text-sm text-slate-500 mt-1">
-                Enter your clinician email to inspect the academic prototype reset policy.
+                Enter your account email to inspect the academic prototype reset policy.
               </p>
               <form onSubmit={handleForgotSubmit} className="mt-5 space-y-4">
                 <input
@@ -199,8 +312,8 @@ export default function Login() {
                   required
                   value={forgotEmail}
                   onChange={(e) => setForgotEmail(e.target.value)}
-                  placeholder="Enter clinician email"
-                  className="w-full px-3.5 py-2.5 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-teal-500/30 focus:border-teal-500"
+                  placeholder="Enter account email"
+                  className="w-full px-3.5 py-2.5 text-sm border border-slate-200 rounded-xl"
                 />
                 {forgotMessage && (
                   <div className="p-3 rounded-xl bg-sky-50 border border-sky-200 text-xs text-sky-900">

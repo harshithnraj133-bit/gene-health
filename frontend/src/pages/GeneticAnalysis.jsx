@@ -110,7 +110,6 @@ export default function GeneticAnalysis() {
               {conditions.map((c) => (
                 <option key={c.condition_key} value={c.condition_key}>
                   {c.condition_name} ({c.inheritance_pattern})
-                  {!c.supported_in_mvp ? ' — [Future Feature]' : ''}
                 </option>
               ))}
             </select>
@@ -265,6 +264,36 @@ export default function GeneticAnalysis() {
                 motherGenotype={result.mother_genotype}
                 fatherGenotype={result.father_genotype}
               />
+
+              {/* Sex-Stratified Risk Summary for X-Linked Recessive */}
+              {result.sex_stratified_summary &&
+                Object.keys(result.sex_stratified_summary).length > 0 && (
+                  <div className="rounded-2xl bg-sky-50/70 border border-sky-200 p-4">
+                    <h4 className="text-xs font-bold uppercase tracking-wider text-sky-900 mb-2">
+                      X-Linked Sex-Stratified Outcome Breakdown
+                    </h4>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs text-slate-700">
+                      <div className="bg-white rounded-xl p-3 border border-sky-100">
+                        <p className="font-bold text-slate-900">Biological Male Offspring (XY)</p>
+                        <p className="mt-1">
+                          Affected: <strong>{result.sex_stratified_summary.male_affected_percent}%</strong>{' '}
+                          | Unaffected:{' '}
+                          <strong>{result.sex_stratified_summary.male_unaffected_percent}%</strong>
+                        </p>
+                      </div>
+                      <div className="bg-white rounded-xl p-3 border border-sky-100">
+                        <p className="font-bold text-slate-900">Biological Female Offspring (XX)</p>
+                        <p className="mt-1">
+                          Carrier: <strong>{result.sex_stratified_summary.female_carrier_percent}%</strong>{' '}
+                          | Affected:{' '}
+                          <strong>{result.sex_stratified_summary.female_affected_percent}%</strong>{' '}
+                          | Non-Carrier:{' '}
+                          <strong>{result.sex_stratified_summary.female_non_carrier_percent}%</strong>
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+                )}
             </div>
           )}
 

@@ -53,6 +53,7 @@ class GeneticCalculationResponse(BaseModel):
     unaffected_non_carrier_probability: Optional[float] = None
 
     genotype_breakdown: Dict[str, float] = {}
+    sex_stratified_summary: Dict[str, float] = {}
     punnett_square: List[List[PunnettCell]] = []
     maternal_alleles: List[str] = []
     paternal_alleles: List[str] = []

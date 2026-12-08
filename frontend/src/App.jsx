@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { BrowserRouter, Navigate, Outlet, Route, Routes } from 'react-router-dom';
 import Sidebar from './components/Sidebar';
 import Navbar from './components/Navbar';
+import Landing from './pages/Landing';
 import Login from './pages/Login';
 import Register from './pages/Register';
 import Dashboard from './pages/Dashboard';
@@ -12,14 +13,16 @@ import GeneticAnalysis from './pages/GeneticAnalysis';
 import Assistant from './pages/Assistant';
 import Reports from './pages/Reports';
 import Settings from './pages/Settings';
+import PatientPortal from './pages/PatientPortal';
 import { authAPI } from './services/api';
 
-function ProtectedLayout({ doctor, setDoctor }) {
+function ProtectedDoctorLayout({ doctor, setDoctor }) {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const token = localStorage.getItem('genebridge_token');
+  const role = localStorage.getItem('genebridge_role') || 'doctor';
 
   useEffect(() => {
-    if (token && !doctor) {
+    if (token && role === 'doctor' && !doctor) {
       authAPI
         .me()
         .then((res) => {
@@ -28,10 +31,13 @@ function ProtectedLayout({ doctor, setDoctor }) {
         })
         .catch(() => {});
     }
-  }, [token]);
+  }, [token, role]);
 
   if (!token) {
     return <Navigate to="/login" replace />;
+  }
+  if (role === 'patient') {
+    return <Navigate to="/patient-portal" replace />;
   }
 
   return (
@@ -47,6 +53,18 @@ function ProtectedLayout({ doctor, setDoctor }) {
   );
 }
 
+function ProtectedPatientRoute() {
+  const token = localStorage.getItem('genebridge_token');
+  const role = localStorage.getItem('genebridge_role');
+  if (!token) {
+    return <Navigate to="/login?role=patient" replace />;
+  }
+  if (role !== 'patient') {
+    return <Navigate to="/" replace />;
+  }
+  return <PatientPortal />;
+}
+
 export default function App() {
   const [doctor, setDoctor] = useState(() => {
     try {
@@ -60,9 +78,11 @@ export default function App() {
   return (
     <BrowserRouter>
       <Routes>
+        <Route path="/welcome" element={<Landing />} />
         <Route path="/login" element={<Login />} />
         <Route path="/register" element={<Register />} />
-        <Route element={<ProtectedLayout doctor={doctor} setDoctor={setDoctor} />}>
+        <Route path="/patient-portal" element={<ProtectedPatientRoute />} />
+        <Route element={<ProtectedDoctorLayout doctor={doctor} setDoctor={setDoctor} />}>
           <Route path="/" element={<Dashboard />} />
           <Route path="/patients" element={<Patients />} />
           <Route path="/patients/:id" element={<PatientDetails />} />

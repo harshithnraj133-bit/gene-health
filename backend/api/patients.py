@@ -1,4 +1,4 @@
-"""Patient management and dashboard statistics routes."""
+"""Patient management and dashboard statistics routes with consent & AES-256-GCM encryption."""
 
 from typing import List, Optional
 from fastapi import APIRouter, Depends, HTTPException, Query, status
@@ -7,11 +7,14 @@ from sqlalchemy.orm import Session
 
 from database.connection import get_db
 from models.assessment import Assessment
+from models.consent import DoctorPatientConsent
 from models.doctor import Doctor
 from models.family_member import FamilyMember
 from models.patient import Patient
 from schemas.patient import PatientCreate, PatientResponse, PatientUpdate
-from services.auth_service import get_current_doctor
+from security.encryption import decrypt_field, encrypt_field
+from services.audit_service import record_audit_event
+from services.auth_service import get_current_doctor, verify_doctor_patient_consent
 
 router = APIRouter(tags=["Patients & Dashboard"])
 
@@ -26,14 +29,68 @@ def _generate_patient_code(db: Session) -> str:
     return candidate
 
 
+def _has_doctor_access(db: Session, doctor_id: int, patient_id: int) -> bool:
+    direct = (
+        db.query(DoctorPatientConsent)
+        .filter(
+            DoctorPatientConsent.patient_id == patient_id,
+            DoctorPatientConsent.doctor_id == doctor_id,
+        )
+        .first()
+    )
+    if direct is not None:
+        return direct.status == "granted"
+    any_rows = (
+        db.query(DoctorPatientConsent)
+        .filter(DoctorPatientConsent.patient_id == patient_id)
+        .count()
+    )
+    return any_rows == 0
+
+
+def _serialize_patient(patient: Patient) -> PatientResponse:
+    return PatientResponse(
+        id=patient.id,
+        patient_code=patient.patient_code,
+        full_name=patient.full_name,
+        age=patient.age,
+        gender=patient.gender,
+        contact_phone=decrypt_field(patient.contact_phone),
+        contact_email=decrypt_field(patient.contact_email),
+        address=decrypt_field(patient.address),
+        partner_name=patient.partner_name,
+        partner_age=patient.partner_age,
+        partner_gender=patient.partner_gender,
+        partner_medical_history=patient.partner_medical_history,
+        known_genetic_conditions=patient.known_genetic_conditions,
+        carrier_status=patient.carrier_status,
+        partner_carrier_status=patient.partner_carrier_status,
+        genetic_test_results=decrypt_field(patient.genetic_test_results),
+        unknown_genetic_status=patient.unknown_genetic_status,
+        family_history=patient.family_history,
+        primary_condition_interest=patient.primary_condition_interest,
+        assessment_status=patient.assessment_status,
+        created_by_doctor_id=patient.created_by_doctor_id,
+        created_at=patient.created_at,
+        updated_at=patient.updated_at,
+    )
+
+
 @router.get("/api/dashboard/stats")
 def get_dashboard_stats(
     db: Session = Depends(get_db),
     current_doctor: Doctor = Depends(get_current_doctor),
 ):
-    """Return live dashboard KPIs, charts, recent patients, and recent activity from SQLite."""
-    patients = db.query(Patient).order_by(desc(Patient.updated_at)).all()
-    assessments = db.query(Assessment).order_by(desc(Assessment.created_at)).all()
+    """Return live dashboard KPIs, charts, recent patients, and recent activity filtered by consent."""
+    all_patients = db.query(Patient).order_by(desc(Patient.updated_at)).all()
+    patients = [p for p in all_patients if _has_doctor_access(db, current_doctor.id, p.id)]
+    allowed_ids = {p.id for p in patients}
+
+    assessments = [
+        a
+        for a in db.query(Assessment).order_by(desc(Assessment.created_at)).all()
+        if a.patient_id in allowed_ids
+    ]
 
     total_patients = len(patients)
     total_assessments = len(assessments)
@@ -52,8 +109,9 @@ def get_dashboard_stats(
         condition_counts[a.condition_name] = condition_counts.get(a.condition_name, 0) + 1
 
     recent_activity = []
+    patient_lookup = {p.id: p for p in patients}
     for a in assessments[:6]:
-        patient_obj = db.query(Patient).filter(Patient.id == a.patient_id).first()
+        patient_obj = patient_lookup.get(a.patient_id)
         recent_activity.append(
             {
                 "id": f"assess-{a.id}",
@@ -70,13 +128,9 @@ def get_dashboard_stats(
         "total_assessments": total_assessments,
         "cases_requiring_review": cases_requiring_review,
         "recent_assessments_count": recent_assessments_count,
-        "status_breakdown": [
-            {"label": k, "count": v} for k, v in status_counts.items()
-        ],
-        "condition_breakdown": [
-            {"label": k, "count": v} for k, v in condition_counts.items()
-        ],
-        "recent_patients": [PatientResponse.model_validate(p) for p in patients[:6]],
+        "status_breakdown": [{"label": k, "count": v} for k, v in status_counts.items()],
+        "condition_breakdown": [{"label": k, "count": v} for k, v in condition_counts.items()],
+        "recent_patients": [_serialize_patient(p) for p in patients[:6]],
         "recent_activity": recent_activity,
     }
 
@@ -88,7 +142,7 @@ def list_patients(
     db: Session = Depends(get_db),
     current_doctor: Doctor = Depends(get_current_doctor),
 ):
-    """List patients with optional search and assessment status filter."""
+    """List consented patients with optional search and assessment status filter."""
     query = db.query(Patient)
     if q:
         pattern = f"%{q.strip()}%"
@@ -102,7 +156,8 @@ def list_patients(
         )
     if status_filter and status_filter != "All":
         query = query.filter(Patient.assessment_status == status_filter)
-    return query.order_by(desc(Patient.updated_at)).all()
+    rows = query.order_by(desc(Patient.updated_at)).all()
+    return [_serialize_patient(p) for p in rows if _has_doctor_access(db, current_doctor.id, p.id)]
 
 
 @router.post("/api/patients", response_model=PatientResponse, status_code=status.HTTP_201_CREATED)
@@ -111,7 +166,7 @@ def create_patient(
     db: Session = Depends(get_db),
     current_doctor: Doctor = Depends(get_current_doctor),
 ):
-    """Create a new patient record and initialize baseline Patient & Partner tree nodes."""
+    """Create a new patient record (with AES-256-GCM encrypted sensitive fields) & grant creator consent."""
     code = (payload.patient_code or "").strip() or _generate_patient_code(db)
     if db.query(Patient).filter(Patient.patient_code == code).first():
         raise HTTPException(
@@ -121,11 +176,23 @@ def create_patient(
 
     data = payload.model_dump()
     data["patient_code"] = code
+    data["contact_phone"] = encrypt_field(data.get("contact_phone"))
+    data["contact_email"] = encrypt_field(data.get("contact_email"))
+    data["address"] = encrypt_field(data.get("address"))
+    data["genetic_test_results"] = encrypt_field(data.get("genetic_test_results"))
+
     patient = Patient(**data, created_by_doctor_id=current_doctor.id)
     db.add(patient)
     db.flush()
 
-    # Map initial patient & partner nodes into Generation 3 of family tree
+    db.add(
+        DoctorPatientConsent(
+            patient_id=patient.id,
+            doctor_id=current_doctor.id,
+            status="granted",
+        )
+    )
+
     def _map_status(raw: Optional[str]) -> str:
         val = (raw or "unknown").lower()
         if val in ("affected", "aa"):
@@ -164,7 +231,17 @@ def create_patient(
 
     db.commit()
     db.refresh(patient)
-    return patient
+
+    record_audit_event(
+        db,
+        actor_role="doctor",
+        actor_id=current_doctor.id,
+        actor_email=current_doctor.email,
+        action="create_patient",
+        resource_type="patient",
+        resource_id=str(patient.id),
+    )
+    return _serialize_patient(patient)
 
 
 @router.get("/api/patients/{patient_id}", response_model=PatientResponse)
@@ -173,11 +250,21 @@ def get_patient(
     db: Session = Depends(get_db),
     current_doctor: Doctor = Depends(get_current_doctor),
 ):
-    """Fetch a single patient profile by numeric ID."""
+    """Fetch a single consented patient profile."""
+    verify_doctor_patient_consent(db, current_doctor.id, patient_id)
     patient = db.query(Patient).filter(Patient.id == patient_id).first()
     if not patient:
         raise HTTPException(status_code=404, detail="Patient not found.")
-    return patient
+    record_audit_event(
+        db,
+        actor_role="doctor",
+        actor_id=current_doctor.id,
+        actor_email=current_doctor.email,
+        action="view_patient",
+        resource_type="patient",
+        resource_id=str(patient_id),
+    )
+    return _serialize_patient(patient)
 
 
 @router.put("/api/patients/{patient_id}", response_model=PatientResponse)
@@ -187,17 +274,31 @@ def update_patient(
     db: Session = Depends(get_db),
     current_doctor: Doctor = Depends(get_current_doctor),
 ):
-    """Update an existing patient and partner record."""
+    """Update an existing consented patient and partner record."""
+    verify_doctor_patient_consent(db, current_doctor.id, patient_id)
     patient = db.query(Patient).filter(Patient.id == patient_id).first()
     if not patient:
         raise HTTPException(status_code=404, detail="Patient not found.")
 
+    encrypted_cols = {"contact_phone", "contact_email", "address", "genetic_test_results"}
     for field, value in payload.model_dump(exclude_unset=True).items():
-        setattr(patient, field, value)
+        if field in encrypted_cols and value is not None:
+            setattr(patient, field, encrypt_field(value))
+        else:
+            setattr(patient, field, value)
 
     db.commit()
     db.refresh(patient)
-    return patient
+    record_audit_event(
+        db,
+        actor_role="doctor",
+        actor_id=current_doctor.id,
+        actor_email=current_doctor.email,
+        action="update_patient",
+        resource_type="patient",
+        resource_id=str(patient_id),
+    )
+    return _serialize_patient(patient)
 
 
 @router.delete("/api/patients/{patient_id}", status_code=status.HTTP_200_OK)
@@ -206,11 +307,21 @@ def delete_patient(
     db: Session = Depends(get_db),
     current_doctor: Doctor = Depends(get_current_doctor),
 ):
-    """Delete a patient record along with cascaded family history and assessments."""
+    """Delete a consented patient record along with cascaded family history and assessments."""
+    verify_doctor_patient_consent(db, current_doctor.id, patient_id)
     patient = db.query(Patient).filter(Patient.id == patient_id).first()
     if not patient:
         raise HTTPException(status_code=404, detail="Patient not found.")
 
     db.delete(patient)
     db.commit()
+    record_audit_event(
+        db,
+        actor_role="doctor",
+        actor_id=current_doctor.id,
+        actor_email=current_doctor.email,
+        action="delete_patient",
+        resource_type="patient",
+        resource_id=str(patient_id),
+    )
     return {"status": "deleted", "patient_id": patient_id}

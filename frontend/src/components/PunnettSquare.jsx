@@ -1,9 +1,23 @@
 import React from 'react';
 
-const CELL_STYLES = {
-  aa: 'bg-rose-50 border-rose-200 text-rose-900',
-  Aa: 'bg-amber-50 border-amber-200 text-amber-900',
-  AA: 'bg-emerald-50 border-emerald-200 text-emerald-900',
+const getCellStyle = (genotype = '', phenotype = '') => {
+  const p = phenotype.toLowerCase();
+  if (p.includes('affected')) {
+    return 'bg-rose-50 border-rose-200 text-rose-900';
+  }
+  if (p.includes('carrier')) {
+    return 'bg-amber-50 border-amber-200 text-amber-900';
+  }
+  if (p.includes('unaffected')) {
+    return 'bg-emerald-50 border-emerald-200 text-emerald-900';
+  }
+  if (genotype === 'aa' || genotype === 'DD' || genotype === 'Dd') {
+    return 'bg-rose-50 border-rose-200 text-rose-900';
+  }
+  if (genotype === 'Aa') {
+    return 'bg-amber-50 border-amber-200 text-amber-900';
+  }
+  return 'bg-emerald-50 border-emerald-200 text-emerald-900';
 };
 
 export default function PunnettSquare({
@@ -49,11 +63,12 @@ export default function PunnettSquare({
             {row.map((cell, cIdx) => (
               <div
                 key={`cell-${rIdx}-${cIdx}`}
-                className={`rounded-xl border p-3.5 text-center transition-transform hover:scale-[1.02] ${
-                  CELL_STYLES[cell.genotype] || 'bg-white border-slate-200'
-                }`}
+                className={`rounded-xl border p-3.5 text-center transition-transform hover:scale-[1.02] ${getCellStyle(
+                  cell.genotype,
+                  cell.phenotype
+                )}`}
               >
-                <div className="text-xl font-bold tracking-tight">{cell.genotype}</div>
+                <div className="text-lg font-bold tracking-tight">{cell.genotype}</div>
                 <div className="text-xs font-semibold mt-1">{cell.phenotype}</div>
                 <div className="text-[11px] opacity-80 mt-0.5">{cell.probability_percent}%</div>
               </div>

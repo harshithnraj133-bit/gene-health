@@ -5,14 +5,21 @@ from sqlalchemy.orm import Session
 
 from genetic_engine.inheritance import calculate_genetic_risk
 from models.assessment import Assessment
+from models.clinical_note import ClinicalNote
+from models.consent import DoctorPatientConsent
 from models.doctor import Doctor
 from models.family_member import FamilyMember
 from models.patient import Patient
+from models.patient_account import PatientAccount
+from models.patient_report import PatientReportUpload
+from security.encryption import encrypt_field
 from services.auth_service import hash_password
 
 
 DEMO_DOCTOR_EMAIL = "dr.sharma@genebridge.demo"
 DEMO_DOCTOR_PASSWORD = "GeneBridge2026!"
+DEMO_PATIENT_EMAIL = "priya.nair@patient.demo"
+DEMO_PATIENT_PASSWORD = "PatientDemo2026!"
 
 
 def seed_initial_data(db: Session) -> None:
@@ -36,6 +43,9 @@ def seed_initial_data(db: Session) -> None:
         demo_doctor = existing_doctor
 
     if db.query(Patient).count() > 0:
+        # Also ensure Phase 1 Dataset C (GB-1006, GB-1007) and Phase 7-8 Portal/Consent seeds exist
+        _seed_dataset_c_if_missing(db, demo_doctor.id)
+        _seed_portal_and_consents(db, demo_doctor.id)
         return
 
     synthetic_patients = [
@@ -252,4 +262,130 @@ def seed_initial_data(db: Session) -> None:
             )
         )
 
+    db.commit()
+    _seed_dataset_c_if_missing(db, demo_doctor.id)
+    _seed_portal_and_consents(db, demo_doctor.id)
+
+
+def _seed_portal_and_consents(db: Session, doctor_id: int) -> None:
+    """Seed demo patient account, consent links, encrypted clinical note, and synthetic report."""
+    patients = db.query(Patient).all()
+    for p in patients:
+        existing_consent = (
+            db.query(DoctorPatientConsent)
+            .filter(
+                DoctorPatientConsent.patient_id == p.id,
+                DoctorPatientConsent.doctor_id == doctor_id,
+            )
+            .first()
+        )
+        if not existing_consent:
+            db.add(
+                DoctorPatientConsent(
+                    patient_id=p.id,
+                    doctor_id=doctor_id,
+                    status="granted",
+                )
+            )
+
+    priya = db.query(Patient).filter(Patient.patient_code == "GB-1001").first()
+    if priya:
+        if not db.query(PatientAccount).filter(PatientAccount.email == DEMO_PATIENT_EMAIL).first():
+            db.add(
+                PatientAccount(
+                    patient_id=priya.id,
+                    full_name=priya.full_name,
+                    email=DEMO_PATIENT_EMAIL,
+                    hashed_password=hash_password(DEMO_PATIENT_PASSWORD),
+                    is_demo=True,
+                )
+            )
+        if not db.query(ClinicalNote).filter(ClinicalNote.patient_id == priya.id).first():
+            db.add(
+                ClinicalNote(
+                    patient_id=priya.id,
+                    doctor_id=doctor_id,
+                    screening_stage="pre_conception_carrier_screening",
+                    review_status="Clinician Reviewed",
+                    note_text=encrypt_field(
+                        "Confirmed both biological partners carry heterozygous HBB variants (Aa x Aa). "
+                        "Discussed independent 25% affected / 50% carrier / 25% non-carrier risk per pregnancy "
+                        "and pre-conception reproductive counseling options."
+                    ),
+                )
+            )
+        if not db.query(PatientReportUpload).filter(PatientReportUpload.patient_id == priya.id).first():
+            db.add(
+                PatientReportUpload(
+                    patient_id=priya.id,
+                    title="Synthetic Pre-Conception Hemoglobin HPLC Summary",
+                    file_name="synthetic_hplc_gb1001.txt",
+                    file_type="txt",
+                    summary_text=encrypt_field(
+                        "Synthetic Lab Summary: HbA2 elevated (4.8%), consistent with heterozygous beta-thalassemia trait."
+                    ),
+                )
+            )
+    db.commit()
+
+
+def _seed_dataset_c_if_missing(db: Session, doctor_id: int) -> None:
+    """Seed Phase 1 Dataset C synthetic profiles (AD & X-linked cases) without overwriting existing rows."""
+    from pathlib import Path
+
+    profiles_path = Path(__file__).resolve().parent.parent.parent / "data" / "synthetic" / "synthetic_patient_profiles.json"
+    if not profiles_path.exists():
+        return
+
+    profiles = json.loads(profiles_path.read_text(encoding="utf-8"))
+    for entry in profiles:
+        if db.query(Patient).filter(Patient.patient_code == entry["patient_code"]).first():
+            continue
+        item = dict(entry)
+        family_rows = item.pop("family", [])
+        patient = Patient(**item, created_by_doctor_id=doctor_id)
+        db.add(patient)
+        db.flush()
+
+        for name, rel, lineage, gen, cond, g_status, notes in family_rows:
+            db.add(
+                FamilyMember(
+                    patient_id=patient.id,
+                    name=name,
+                    relationship_type=rel,
+                    lineage=lineage,
+                    generation=gen,
+                    known_condition=cond,
+                    genetic_status=g_status,
+                    notes=notes,
+                )
+            )
+
+        calc_result = calculate_genetic_risk(
+            patient.primary_condition_interest,
+            patient.carrier_status,
+            patient.partner_carrier_status,
+        )
+        db.add(
+            Assessment(
+                patient_id=patient.id,
+                doctor_id=doctor_id,
+                condition_key=calc_result["condition_key"],
+                condition_name=calc_result["condition_name"],
+                inheritance_pattern=calc_result["inheritance_pattern"],
+                mother_status=calc_result["mother_status_label"],
+                father_status=calc_result["father_status_label"],
+                mother_genotype=calc_result["mother_genotype"],
+                father_genotype=calc_result["father_genotype"],
+                affected_probability=calc_result["affected_probability"],
+                carrier_probability=calc_result["carrier_probability"],
+                unaffected_non_carrier_probability=calc_result["unaffected_non_carrier_probability"],
+                status="Completed" if calc_result["calculation_status"] == "completed" else "Requires Review",
+                missing_information="; ".join(calc_result["missing_information"]),
+                result_summary=calc_result["clinical_summary"],
+                punnett_json=json.dumps(calc_result["punnett_square"]),
+                screening_options_json=json.dumps(calc_result["screening_options"]),
+                assumptions_limitations_json=json.dumps(calc_result["assumptions_and_limitations"]),
+            )
+        )
     db.commit()

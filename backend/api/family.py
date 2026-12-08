@@ -1,4 +1,4 @@
-"""Three-generation ancestral family tree routes."""
+"""Three-generation ancestral family tree routes with consent enforcement."""
 
 from typing import List
 from fastapi import APIRouter, Depends, HTTPException, status
@@ -9,7 +9,8 @@ from models.doctor import Doctor
 from models.family_member import FamilyMember
 from models.patient import Patient
 from schemas.family import FamilyMemberCreate, FamilyMemberResponse, FamilyMemberUpdate
-from services.auth_service import get_current_doctor
+from services.audit_service import record_audit_event
+from services.auth_service import get_current_doctor, verify_doctor_patient_consent
 
 router = APIRouter(prefix="/api/patients", tags=["Family Genetic Tree"])
 
@@ -20,7 +21,8 @@ def get_patient_family(
     db: Session = Depends(get_db),
     current_doctor: Doctor = Depends(get_current_doctor),
 ):
-    """Return all family members across 3 generations for a given patient."""
+    """Return all family members across 3 generations for a consented patient."""
+    verify_doctor_patient_consent(db, current_doctor.id, patient_id)
     patient = db.query(Patient).filter(Patient.id == patient_id).first()
     if not patient:
         raise HTTPException(status_code=404, detail="Patient not found.")
@@ -45,6 +47,7 @@ def add_family_member(
     current_doctor: Doctor = Depends(get_current_doctor),
 ):
     """Add a family member node to the patient's three-generation pedigree."""
+    verify_doctor_patient_consent(db, current_doctor.id, patient_id)
     patient = db.query(Patient).filter(Patient.id == patient_id).first()
     if not patient:
         raise HTTPException(status_code=404, detail="Patient not found.")
@@ -53,6 +56,15 @@ def add_family_member(
     db.add(member)
     db.commit()
     db.refresh(member)
+    record_audit_event(
+        db,
+        actor_role="doctor",
+        actor_id=current_doctor.id,
+        actor_email=current_doctor.email,
+        action="add_family_member",
+        resource_type="family_member",
+        resource_id=str(member.id),
+    )
     return member
 
 
@@ -65,6 +77,7 @@ def update_family_member(
     current_doctor: Doctor = Depends(get_current_doctor),
 ):
     """Edit an existing family member's condition or genetic status."""
+    verify_doctor_patient_consent(db, current_doctor.id, patient_id)
     member = (
         db.query(FamilyMember)
         .filter(FamilyMember.id == member_id, FamilyMember.patient_id == patient_id)
@@ -89,6 +102,7 @@ def delete_family_member(
     current_doctor: Doctor = Depends(get_current_doctor),
 ):
     """Delete a family member node."""
+    verify_doctor_patient_consent(db, current_doctor.id, patient_id)
     member = (
         db.query(FamilyMember)
         .filter(FamilyMember.id == member_id, FamilyMember.patient_id == patient_id)

@@ -14,11 +14,12 @@ export default function Assistant() {
   const [patients, setPatients] = useState([]);
   const [selectedPatientId, setSelectedPatientId] = useState('');
   const [references, setReferences] = useState([]);
+  const [ragStatus, setRagStatus] = useState(null);
   const [messages, setMessages] = useState([
     {
       role: 'assistant',
       content:
-        'Welcome to the GeneBridge AI Clinical Information Assistant (Demonstration Mode).\n\nSelect a patient and choose a suggested question or type your query. Note: No external LLM or live ChromaDB vector database is connected in this MVP; responses are deterministic summaries grounded in curated medical references and the Python inheritance engine.',
+        'Welcome to the GeneBridge AI Clinical RAG Assistant.\n\nSelect a patient and ask a question. ChromaDB semantic retrieval is active across 90 verified MedlinePlus Genetics medical chunks with de-identified clinical context (no PII is transmitted to external AI).',
       citations: [],
     },
   ]);
@@ -40,6 +41,10 @@ export default function Assistant() {
       const res = await assistantAPI.query({
         patient_id: selectedPatientId ? Number(selectedPatientId) : null,
         question,
+      });
+      setRagStatus({
+        rag_backend: res.data.rag_backend,
+        llm_connected: res.data.llm_connected,
       });
       setMessages((prev) => [
         ...prev,
@@ -90,10 +95,11 @@ export default function Assistant() {
       <div className="rounded-2xl bg-amber-50 border border-amber-200 p-4 flex items-start gap-3 text-xs text-amber-900">
         <Info className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
         <div>
-          <strong>Demonstration Mode (Future RAG/LLM Interface):</strong> This assistant currently
-          uses a deterministic backend reference stub (`BaseClinicalAssistant`) with curated ACOG,
-          ACMG, and NCBI GeneReviews citations. External LLM API and ChromaDB retrieval will plug
-          into this exact interface in a future phase without altering genetic calculations.
+          <strong>ChromaDB Evidence-Grounded RAG Active:</strong> Semantic retrieval runs against
+          verified NIH MedlinePlus Genetics medical chunks with de-identified patient context (no
+          PII sent externally). If `GEMINI_API_KEY` is configured on the server, live Gemini
+          synthesis is enabled; otherwise deterministic evidence synthesis grounds every answer
+          with chunk citations without inventing probabilities.
         </div>
       </div>
 
@@ -104,6 +110,7 @@ export default function Assistant() {
             suggestedQuestions={SUGGESTED_QUESTIONS}
             onSendMessage={handleSend}
             loading={loading}
+            ragStatus={ragStatus}
           />
         </div>
 

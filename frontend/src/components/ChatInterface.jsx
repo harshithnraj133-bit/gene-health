@@ -6,6 +6,7 @@ export default function ChatInterface({
   suggestedQuestions = [],
   onSendMessage,
   loading = false,
+  ragStatus = null,
 }) {
   const [input, setInput] = useState('');
 
@@ -25,14 +26,20 @@ export default function ChatInterface({
             <Bot className="w-4 h-4" />
           </div>
           <div>
-            <h3 className="text-sm font-semibold">Clinical Information Assistant</h3>
+            <h3 className="text-sm font-semibold">Clinical Information Assistant (RAG)</h3>
             <p className="text-[11px] text-slate-300">
-              Demonstration Interface • Reference-Grounded • No External LLM Connected
+              {ragStatus?.rag_backend || 'ChromaDB Semantic Retrieval • De-identified Context'}
             </p>
           </div>
         </div>
-        <span className="px-2.5 py-1 rounded-full text-[11px] font-semibold bg-amber-400/20 text-amber-200 border border-amber-300/30">
-          Demo Reference Mode
+        <span
+          className={`px-2.5 py-1 rounded-full text-[11px] font-semibold border ${
+            ragStatus?.llm_connected
+              ? 'bg-emerald-400/20 text-emerald-200 border-emerald-300/30'
+              : 'bg-teal-400/20 text-teal-200 border-teal-300/30'
+          }`}
+        >
+          {ragStatus?.llm_connected ? 'Live Gemini RAG' : 'ChromaDB Retrieval Mode'}
         </span>
       </div>
 
